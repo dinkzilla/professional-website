@@ -1,6 +1,7 @@
-import { Component, inject } from '@angular/core';
+import { Component, ElementRef, effect, inject, viewChild } from '@angular/core';
 import { AuthService } from './auth';
 import { MovieStore } from './movie-store';
+import { ThemeService } from './theme';
 
 /** The page at /kiki: Google sign-in for the one person who edits the list. */
 @Component({
@@ -20,9 +21,15 @@ import { MovieStore } from './movie-store';
         <button type="button" class="btn primary" (click)="store.go({ name: 'list' })">Go to the movies</button>
         <button type="button" class="btn quiet" (click)="auth.preview(false)">Stop previewing</button>
       } @else {
-        <button type="button" class="btn primary" [disabled]="auth.busy()" (click)="signIn()">
-          {{ auth.busy() ? 'Waiting for Google…' : 'Kiki’s Door' }}
-        </button>
+        <div class="tray door">
+          <span class="tray-tag">Kiki’s Door</span>
+          <div class="door-step">
+            @if (auth.busy()) {
+              <p class="muted">Opening the door…</p>
+            }
+            <div #google class="door-button" [hidden]="auth.busy()"></div>
+          </div>
+        </div>
         @if (auth.canPreview) {
           <button type="button" class="btn quiet" (click)="preview()">Preview as Kiki (local only)</button>
         }
@@ -37,9 +44,18 @@ export class SignIn {
   protected readonly auth = inject(AuthService);
   protected readonly store = inject(MovieStore);
 
-  /** A successful sign-in goes straight back to the movie list. */
-  protected async signIn() {
-    if (await this.auth.signIn()) this.store.go({ name: 'list' });
+  private readonly theme = inject(ThemeService);
+  private readonly google = viewChild<ElementRef<HTMLElement>>('google');
+
+  constructor() {
+    // Draws Google's button whenever its spot appears, and again in the other colours when the theme changes.
+    effect(() => {
+      const el = this.google()?.nativeElement;
+      if (!el) return;
+      void this.auth.renderButton(el, this.theme.dark(), (ok) => {
+        if (ok) this.store.go({ name: 'list' });
+      });
+    });
   }
 
   protected preview() {

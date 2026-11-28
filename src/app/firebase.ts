@@ -16,6 +16,12 @@ export const firebaseConfig = {
   measurementId: 'G-J8QJXVYF51',
 };
 
+/**
+ * The OAuth "Web client (auto created by Google Service)" that Firebase's Google sign-in uses. Google's sign-in
+ * button only works on the sites listed under its Authorized JavaScript origins in Google Cloud Console.
+ */
+export const GOOGLE_CLIENT_ID = '842316071349-9d6vcqcdgnt9bdv5qtk42aoaqf1mhj0q.apps.googleusercontent.com';
+
 /** The Google accounts allowed to add, edit and delete, Kiki's first. Must match firestore.rules and storage.rules. */
 export const EDITOR_EMAILS = ['venablekd@gmail.com', 'dinkzilla@gmail.com'];
 

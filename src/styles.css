@@ -814,6 +814,12 @@ main.wrap {
   border-radius: 26px;
   box-shadow: 0 6px 0 var(--edge);
 }
+/* The sign-in page is just Kiki's Door, standing on the scene without the slab behind it. */
+main.wrap:has(app-sign-in) {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
 app-movie-list,
 section {
   display: flex;
@@ -3189,6 +3195,29 @@ app-emoji-burst app-rating-icons img {
   gap: 12px;
   padding-block: 24px;
   text-align: center;
+}
+/* Kiki's Door: a candy-striped box like the filter's, tied with a bow, holding Google's own sign-in button. */
+.door {
+  margin-top: 20px;
+}
+.door-step {
+  display: grid;
+  place-items: center;
+  min-width: 284px;
+  min-height: 72px;
+  padding: 22px 12px 14px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--tone) 14%, var(--surface));
+}
+.door-step .muted {
+  margin: 0;
+}
+.door-button {
+  min-height: 44px;
+  color-scheme: normal;
+}
+.door-button[hidden] {
+  display: none;
 }
 .whoami {
   display: flex;

@@ -4,16 +4,35 @@ import {
   GoogleAuthProvider,
   User,
   browserLocalPersistence,
-  browserPopupRedirectResolver,
   browserSessionPersistence,
   indexedDBLocalPersistence,
   initializeAuth,
   onAuthStateChanged,
-  signInWithPopup,
+  signInWithCredential,
   signOut,
 } from 'firebase/auth';
-import { EDITOR_EMAILS, firebaseApp } from './firebase';
-import { viewFor } from './routes';
+import { EDITOR_EMAILS, GOOGLE_CLIENT_ID, firebaseApp } from './firebase';
+
+/** The parts of Google's sign-in script (accounts.google.com/gsi/client) used here. */
+interface GoogleId {
+  initialize(config: {
+    client_id: string;
+    callback: (response: { credential?: string }) => void;
+    auto_select?: boolean;
+    cancel_on_tap_outside?: boolean;
+    context?: 'signin' | 'signup' | 'use';
+    itp_support?: boolean;
+    use_fedcm_for_button?: boolean;
+    use_fedcm_for_prompt?: boolean;
+  }): void;
+  renderButton(parent: HTMLElement, options: Record<string, string | number>): void;
+  disableAutoSelect(): void;
+}
+declare global {
+  interface Window {
+    google?: { accounts: { id: GoogleId } };
+  }
+}
 
 // Set by the Angular build: false in production.
 declare const ngDevMode: unknown;
@@ -28,18 +47,23 @@ function rememberedPreview(): boolean {
   }
 }
 
-/**
- * What getAuth() sets up, except that only the sign-in page gets the pop-up helper up front. On phones
- * the helper loads Google's script and an iframe before sign-in state is known, and Firestore waits for
- * that, so elsewhere it would hold up the movie list. The sign-in page needs it loaded before the button
- * is tapped, or Safari may block the pop-up.
- */
-function startAuth(app: NonNullable<typeof firebaseApp>): Auth {
-  const signingIn = viewFor(location.pathname, document.baseURI).name === 'signin';
-  return initializeAuth(app, {
-    persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
-    popupRedirectResolver: signingIn ? browserPopupRedirectResolver : undefined,
+let googleScript: Promise<GoogleId> | null = null;
+
+/** Loads Google's sign-in script once. Only the sign-in page asks for it, so nothing else waits on it. */
+function loadGoogleId(): Promise<GoogleId> {
+  googleScript ??= new Promise<GoogleId>((resolve, reject) => {
+    if (window.google?.accounts?.id) return resolve(window.google.accounts.id);
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.onload = () => (window.google?.accounts?.id ? resolve(window.google.accounts.id) : reject(new Error('gsi')));
+    script.onerror = () => reject(new Error('gsi'));
+    document.head.appendChild(script);
+  }).catch((e) => {
+    googleScript = null;
+    throw e;
   });
+  return googleScript;
 }
 
 function isEditorUser(user: User | null): boolean {
@@ -67,7 +91,18 @@ export class AuthService {
   readonly previewing = signal(this.canPreview && rememberedPreview());
   readonly isEditor = computed(() => !this.enabled || !!this.email() || this.previewing());
 
-  private readonly auth: Auth | null = firebaseApp ? startAuth(firebaseApp) : null;
+  /**
+   * No pop-up or redirect helper: sign-in goes through Google's own button (see renderButton), which hands back
+   * a Google ID token without leaving the page, and Firebase only turns that token into a session.
+   */
+  private readonly auth: Auth | null = firebaseApp
+    ? initializeAuth(firebaseApp, {
+        persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+      })
+    : null;
+  private googleReady = false;
+  /** Called after a sign-in through the button finishes, with whether the editor ended up signed in. */
+  private afterSignIn: ((ok: boolean) => void) | null = null;
 
   constructor() {
     if (!this.auth) return;
@@ -94,34 +129,72 @@ export class AuthService {
     } catch {}
   }
 
-  /** Opens the Google sign-in window. Resolves true when the editor ends up signed in. */
-  async signIn(): Promise<boolean> {
-    if (!this.auth || this.busy()) return false;
+  /**
+   * Draws Google's "Sign in with Google" button into `parent`. On Android it opens the device's own account
+   * picker over the page, and elsewhere a small Google window, so the page never navigates away.
+   * `done` runs after each sign-in with whether the editor ended up signed in.
+   */
+  async renderButton(parent: HTMLElement, dark: boolean, done: (ok: boolean) => void) {
+    if (!this.auth) return;
+    this.afterSignIn = done;
+    let id: GoogleId;
+    try {
+      id = await loadGoogleId();
+    } catch {
+      this.error.set('Couldn’t load Google sign-in. Check your connection and reload the page.');
+      return;
+    }
+    if (!this.googleReady) {
+      id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: ({ credential }) => void this.finishSignIn(credential),
+        auto_select: false,
+        cancel_on_tap_outside: true,
+        context: 'signin',
+        itp_support: true,
+        use_fedcm_for_button: true,
+        use_fedcm_for_prompt: true,
+      });
+      this.googleReady = true;
+    }
+    parent.replaceChildren();
+    id.renderButton(parent, {
+      type: 'standard',
+      theme: dark ? 'filled_black' : 'outline',
+      size: 'large',
+      shape: 'pill',
+      text: 'signin_with',
+      logo_alignment: 'left',
+      width: 260,
+    });
+  }
+
+  /** Turns the Google ID token from the button into a Firebase session. */
+  private async finishSignIn(credential: string | undefined) {
+    if (!this.auth || !credential) return;
     this.error.set('');
     this.busy.set(true);
+    let ok = false;
     try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ login_hint: EDITOR_EMAILS[0], prompt: 'select_account' });
-      const { user } = await signInWithPopup(this.auth, provider, browserPopupRedirectResolver);
-      return isEditorUser(user);
+      const { user } = await signInWithCredential(this.auth, GoogleAuthProvider.credential(credential));
+      ok = isEditorUser(user);
     } catch (e: any) {
       const code = String(e?.code ?? '');
-      if (code === 'auth/popup-blocked') {
-        this.error.set('Your browser blocked the Google sign-in window. Allow pop-ups for this site and try again.');
-      } else if (code === 'auth/unauthorized-domain') {
-        this.error.set('This web address isn’t on the Firebase list of authorized domains yet.');
-      } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-        this.error.set('Couldn’t sign in. Check your connection and try again.');
-      }
-      return false;
+      this.error.set(
+        code === 'auth/network-request-failed'
+          ? 'Couldn’t reach Google. Check your connection and try again.'
+          : 'Couldn’t sign in. Try again.',
+      );
     } finally {
       this.busy.set(false);
     }
+    this.afterSignIn?.(ok);
   }
 
   async signOut() {
     if (!this.auth) return;
     this.error.set('');
+    window.google?.accounts?.id.disableAutoSelect();
     await signOut(this.auth);
   }
 }
