@@ -36,6 +36,13 @@
         }
       },
       {
+        "source": "/podcast/audio/**",
+        "function": {
+          "functionId": "podcastAudio",
+          "region": "us-east1"
+        }
+      },
+      {
         "source": "/podcast.xml",
         "function": {
           "functionId": "podcast",

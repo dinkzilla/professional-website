@@ -687,7 +687,7 @@ ol {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding-block: calc(16px + env(safe-area-inset-top, 0px)) 24px;
+  padding-block: calc(16px + env(safe-area-inset-top, 0px)) 32px;
 }
 .top h1 {
   position: relative;
@@ -804,7 +804,7 @@ main.wrap {
   isolation: isolate;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 14px;
   width: min(40rem, 100% - 16px);
   margin-bottom: 28px;
   padding-block: 20px 24px;
@@ -1144,17 +1144,27 @@ input[type='password'] {
   color: #4a6b80;
   opacity: 1;
 }
+/* Inside the bar, so it is ice-coloured in both themes. */
+.ice .tally {
+  flex: none;
+  color: #4a6b80;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ice:not(:has(.clear)) .tally:not(:empty) {
+  padding-right: 16px;
+}
+/* A red X, the same berry red as the light theme's --accent: the ice stays white in both themes. */
 .ice .clear {
-  padding: 8px 16px;
-  color: #3f5f74;
+  display: flex;
+  padding: 8px 14px 8px 10px;
+  color: #b01e3a;
+  text-decoration: none;
 }
 /* The Clear button does this job in every browser. */
 .ice input::-webkit-search-cancel-button {
   display: none;
-}
-/* Stays in the page while empty so screen readers announce it; this takes back its gap. */
-.find .muted:empty {
-  margin-top: -8px;
 }
 
 /* Add a movie */
@@ -3232,7 +3242,7 @@ app-emoji-burst app-rating-icons img {
 /* The light/dark switch: pinned over the top right edge of the movie list's slab, clear of what's inside. */
 .theme-switch {
   position: absolute;
-  top: -24px;
+  top: -20px;
   right: 18px;
   z-index: 1;
   display: grid;
@@ -3263,7 +3273,7 @@ app-emoji-burst app-rating-icons img {
    audio reviews, opening a box of apps to listen in, wrapped like a present with a gold bow. */
 .podcast-key {
   position: absolute;
-  top: -24px;
+  top: -20px;
   right: 66px;
   z-index: 1;
   display: flex;

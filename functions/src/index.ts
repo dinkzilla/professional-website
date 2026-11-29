@@ -6,7 +6,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getDownloadURL, getStorage } from 'firebase-admin/storage';
 import { onObjectFinalized } from 'firebase-functions/v2/storage';
 import { RECORDING, makePeaks, renderPublished } from './jobs.js';
-import { FeedVersion, SHOW, pickEpisodes, podcastXml } from './podcast.js';
+import { FeedVersion, SHOW, parseAudioPath, pickEpisodes, podcastXml } from './podcast.js';
 import { fullyRated, sitemapXml } from './sitemap.js';
 
 initializeApp();
@@ -37,12 +37,6 @@ export const sitemap = onRequest({ memory: '256MiB', maxInstances: 1 }, async (_
   res.set('Cache-Control', 'public, max-age=3600, s-maxage=3600');
   res.type('application/xml').send(sitemapXml(ids));
 });
-
-/** Why a file has no address to give: gone, or never given a download token. Anything else is worth retrying. */
-function missingFile(e: unknown): boolean {
-  const code = (e as { code?: unknown })?.code;
-  return code === 'storage/no-download-token' || code === 404;
-}
 
 /**
  * /podcast.xml (firebase.json sends it here): the podcast's RSS feed, read fresh from Firestore, for Apple
@@ -80,23 +74,39 @@ export const podcast = onRequest({ memory: '256MiB', maxInstances: 1 }, async (_
       movies.docs.map((d) => ({ id: d.id, title: str(d.get('title')), scores: d.get('scores') })),
       versions,
     );
-    const bucket = getStorage().bucket();
-    const found = await Promise.all(
-      episodes.map(async (e) => {
-        try {
-          return { ...e, url: await getDownloadURL(bucket.file(e.path)) };
-        } catch (err) {
-          if (!missingFile(err)) throw err;
-          console.error(`Left ${e.path} out of the podcast: it has no file to play`, err);
-          return null;
-        }
-      }),
-    );
     res.set('Cache-Control', 'public, max-age=300, s-maxage=900');
-    res.type('application/rss+xml; charset=utf-8').send(podcastXml(SHOW, found.filter((e) => e !== null)));
+    res.type('application/rss+xml; charset=utf-8').send(podcastXml(SHOW, episodes));
   } catch (err) {
     console.error('Couldn’t make the podcast feed', err);
     res.set('Cache-Control', 'no-store');
     res.status(500).type('text/plain').send('The podcast feed is unavailable right now. Try again soon.');
+  }
+});
+
+/**
+ * /podcast/audio/<movie>/<version>.m4a (firebase.json sends it here): the address the feed gives for each
+ * episode's audio, sent on to its file in Storage. Only finished versions are sent on. Hosting keeps each
+ * answer for a day, so this rarely runs; a version's file never changes, and a republish gets a new address.
+ */
+export const podcastAudio = onRequest({ memory: '256MiB', maxInstances: 3 }, async (req, res) => {
+  const notFound = () => {
+    res.set('Cache-Control', 'public, max-age=60, s-maxage=60');
+    res.status(404).type('text/plain').send('No such episode.');
+  };
+  const asked = parseAudioPath(req.path);
+  if (!asked) return notFound();
+  try {
+    const snap = await getFirestore().doc(`movies/${asked.movieId}/published/${asked.versionId}`).get();
+    const path = snap.get('path');
+    if (!snap.exists || snap.get('status') !== 'done' || typeof path !== 'string' || !path) return notFound();
+    const url = await getDownloadURL(getStorage().bucket().file(path));
+    res.set('Cache-Control', 'public, max-age=3600, s-maxage=86400');
+    res.redirect(302, url);
+  } catch (err) {
+    const code = (err as { code?: unknown })?.code;
+    if (code === 'storage/no-download-token' || code === 404) return notFound();
+    console.error(`Couldn’t send on ${req.path}`, err);
+    res.set('Cache-Control', 'no-store');
+    res.status(500).type('text/plain').send('This episode is unavailable right now. Try again soon.');
   }
 });

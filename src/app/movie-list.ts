@@ -36,11 +36,15 @@ import { Poster } from './poster';
             (input)="store.search.set(find.value)"
             (keydown.enter)="find.blur()"
           />
+          <span class="tally" role="status">{{ found() }}</span>
           @if (store.search()) {
-            <button type="button" class="clear" (click)="store.search.set(''); find.focus()">Clear</button>
+            <button type="button" class="clear" aria-label="Clear search" (click)="store.search.set(''); find.focus()">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d="M3 3 13 13M13 3 3 13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+              </svg>
+            </button>
           }
         </div>
-        <p class="muted" role="status">{{ found() }}</p>
       </div>
 
       @if (filterable() || rated().length) {
@@ -319,13 +323,9 @@ export class MovieList {
 
   /** How many movies the search turned up, or '' when nothing is being searched for. */
   protected readonly found = computed(() => {
-    const q = this.store.search().trim();
-    if (!q) return '';
+    if (!this.store.search().trim()) return '';
     const n = this.toRate().length + this.rated().length;
-    const kind = this.network() ? this.network() + ' ' : '';
-    const audio = this.audioOnly() ? ' with an Audio Review' : '';
-    if (!n) return `No ${kind}movies${audio} match “${q}”.`;
-    return n === 1 ? `1 ${kind}movie${audio} found` : `${n} ${kind}movies${audio} found`;
+    return n === 1 ? '(1 result)' : `(${n} results)`;
   });
 
   protected score(m: Movie) {

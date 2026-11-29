@@ -56,7 +56,8 @@ export interface Episode {
   movieId: string;
   title: string;
   description: string;
-  /** The version whose file is played, and the facts about it. */
+  /** The version whose file is played (its id), and the facts about it. */
+  versionId: string;
   path: string;
   seconds: number;
   bytes: number;
@@ -90,6 +91,7 @@ export function pickEpisodes(movies: FeedMovie[], versions: FeedVersion[]): Epis
       movieId: newest.movieId,
       title: newest.title.trim() || shown.get(newest.movieId)!.title,
       description: newest.description.trim(),
+      versionId: newest.id,
       path: newest.path,
       seconds: newest.seconds,
       bytes: newest.bytes,
@@ -125,8 +127,26 @@ export function rfc2822(iso: string): string {
 
 export const movieUrl = (id: string) => `${SITE}/movie/${encodeURIComponent(id)}`;
 
-/** The RSS feed podcast apps read, with an enclosure address for each episode (its file). */
-export function podcastXml(show: typeof SHOW, episodes: (Episode & { url: string })[]): string {
+/** Ids as the app makes them (src/app/slug.ts): lower-case letters, digits and dashes. */
+const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/**
+ * Where a version's audio is fetched from: an address on the site with nothing in it to encode, which the
+ * podcastAudio Cloud Function sends on to the file in Storage. Storage's own addresses have the file's path
+ * encoded (movies%2F…), which some podcast apps and checkers decode and so break.
+ */
+export function audioUrl(movieId: string, versionId: string): string {
+  return `${SITE}/podcast/audio/${movieId}/${versionId}.m4a`;
+}
+
+/** The movie and version an audio address asks for (its path, as served), or null if it isn't one. */
+export function parseAudioPath(path: string): { movieId: string; versionId: string } | null {
+  const m = /^\/podcast\/audio\/([^/]+)\/([^/]+)\.m4a$/.exec(path);
+  return m && ID.test(m[1]) && ID.test(m[2]) ? { movieId: m[1], versionId: m[2] } : null;
+}
+
+/** The RSS feed podcast apps read. */
+export function podcastXml(show: typeof SHOW, episodes: Episode[]): string {
   const newest = episodes.map((e) => e.updated).sort().pop();
   const tag = (name: string, text: string) => `<${name}>${escape(text)}</${name}>`;
   const items = episodes.map((e) => {
@@ -143,7 +163,7 @@ export function podcastXml(show: typeof SHOW, episodes: (Episode & { url: string
       `      ${tag('link', link)}`,
       `      ${tag('description', text)}`,
       `      ${tag('content:encoded', html)}`,
-      `      <enclosure url="${escape(e.url)}" length="${Math.round(e.bytes)}" type="audio/x-m4a"/>`,
+      `      <enclosure url="${escape(audioUrl(e.movieId, e.versionId))}" length="${Math.round(e.bytes)}" type="audio/x-m4a"/>`,
       `      ${tag('itunes:duration', String(Math.round(e.seconds)))}`,
       '      <itunes:explicit>false</itunes:explicit>',
       '      <itunes:episodeType>full</itunes:episodeType>',

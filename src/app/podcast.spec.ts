@@ -1,4 +1,4 @@
-import { FeedMovie, FeedVersion, SHOW, pickEpisodes, podcastXml } from '../../functions/src/podcast';
+import { FeedMovie, FeedVersion, SHOW, audioUrl, parseAudioPath, pickEpisodes, podcastXml } from '../../functions/src/podcast';
 import { CRITERIA } from './criteria';
 
 const rated = Object.fromEntries(CRITERIA.map((c) => [c.key, 1]));
@@ -19,8 +19,6 @@ function version(over: Partial<FeedVersion>): FeedVersion {
     ...over,
   };
 }
-
-const withUrl = <T>(e: T) => ({ ...e, url: 'https://example.test/a.m4a?alt=media&token=x' });
 
 /** UUIDv5, with the browser's crypto rather than Node's, as the tests are built for the browser. */
 async function uuid5(namespace: string, name: string): Promise<string> {
@@ -79,7 +77,7 @@ describe('podcast feed', () => {
   });
 
   it('writes the tags podcast directories need', () => {
-    const xml = podcastXml(SHOW, pickEpisodes([movie('snow')], [version({})]).map(withUrl));
+    const xml = podcastXml(SHOW, pickEpisodes([movie('snow')], [version({})]));
     for (const t of [
       '<title>Kiki’s Yule Swoon</title>',
       '<itunes:author>YuleSwoon.com</itunes:author>',
@@ -91,7 +89,7 @@ describe('podcast feed', () => {
       '<itunes:email>',
       '<guid isPermaLink="false">yuleswoon-recording-snow-2026-11-25-2000</guid>',
       '<pubDate>Fri, 27 Nov 2026 12:00:00 +0000</pubDate>',
-      '<enclosure url="https://example.test/a.m4a?alt=media&amp;token=x" length="9000000" type="audio/x-m4a"/>',
+      '<enclosure url="https://yuleswoon.com/podcast/audio/snow/snow-2026-11-27-1200.m4a" length="9000000" type="audio/x-m4a"/>',
       '<itunes:duration>600</itunes:duration>',
       '<link>https://yuleswoon.com/movie/snow</link>',
     ]) {
@@ -102,7 +100,7 @@ describe('podcast feed', () => {
 
   it('escapes text and drops characters XML can’t hold', () => {
     const [ep] = pickEpisodes([movie('snow')], [version({ title: 'Kiss & <Tell>\u0007', description: 'One\n\nTwo & three' })]);
-    const xml = podcastXml(SHOW, [withUrl(ep)]);
+    const xml = podcastXml(SHOW, [ep]);
     expect(xml).toContain('<title>Kiss &amp; &lt;Tell&gt;</title>');
     expect(xml).not.toContain('\u0007');
     expect(xml).toContain('&lt;p&gt;One&lt;/p&gt;&lt;p&gt;Two &amp;amp; three&lt;/p&gt;');
@@ -110,15 +108,31 @@ describe('podcast feed', () => {
 
   it('keeps descriptions within Apple’s limit', () => {
     const [ep] = pickEpisodes([movie('snow')], [version({ description: 'x'.repeat(5000) })]);
-    const text = /<description>([^<]*)<\/description>\s*<content:encoded>/.exec(podcastXml(SHOW, [withUrl(ep)]))![1];
+    const text = /<description>([^<]*)<\/description>\s*<content:encoded>/.exec(podcastXml(SHOW, [ep]))![1];
     expect(text.length).toBeLessThanOrEqual(4000);
   });
 
   it('dates the feed by its newest version, so an unchanged feed reads the same, and leaves it out when empty', () => {
     const again = version({ id: 'snow-2026-11-28-0900', publishedAt: '2026-11-28T09:00:00.000Z' });
-    const make = () => podcastXml(SHOW, pickEpisodes([movie('snow')], [version({}), again]).map(withUrl));
+    const make = () => podcastXml(SHOW, pickEpisodes([movie('snow')], [version({}), again]));
     expect(make()).toBe(make());
     expect(make()).toContain('<lastBuildDate>Sat, 28 Nov 2026 09:00:00 +0000</lastBuildDate>');
     expect(podcastXml(SHOW, [])).not.toContain('lastBuildDate');
+  });
+
+  it('plays the newest version from a plain address on the site, which podcastAudio sends on', () => {
+    const again = version({ id: 'snow-2026-11-28-0900', publishedAt: '2026-11-28T09:00:00.000Z' });
+    const xml = podcastXml(SHOW, pickEpisodes([movie('snow')], [version({}), again]));
+    expect(xml).toContain('url="https://yuleswoon.com/podcast/audio/snow/snow-2026-11-28-0900.m4a"');
+    expect(xml).not.toMatch(/%2F|firebasestorage/);
+  });
+
+  it('reads back only the audio addresses it makes', () => {
+    const url = new URL(audioUrl('snow', 'snow-2026-11-27-1200'));
+    expect(parseAudioPath(url.pathname)).toEqual({ movieId: 'snow', versionId: 'snow-2026-11-27-1200' });
+    expect(parseAudioPath('/podcast/audio/snow/snow-2026-11-27-1200.mp3')).toBeNull();
+    expect(parseAudioPath('/podcast/audio/../private/tmdb.m4a')).toBeNull();
+    expect(parseAudioPath('/podcast/audio/Snow/x y.m4a')).toBeNull();
+    expect(parseAudioPath('/podcast/audio/snow/a/b.m4a')).toBeNull();
   });
 });
