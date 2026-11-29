@@ -873,7 +873,16 @@ h2 {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px 12px;
+  /* Just enough room for the sort's tag and bow, which poke up over the filter's bottom edge. */
+  gap: 20px 12px;
+  padding-top: 4px;
+}
+.section-head .tray {
+  margin-block: 0;
+}
+/* The search bar sits snug under the trays, closer than the list's usual spacing. */
+.section-head + .find {
+  margin-top: -4px;
 }
 /* The filter and the sort are boxes of candy: striped like a cane, named by a tag tied on with a bow. */
 .tray {

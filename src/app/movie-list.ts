@@ -23,30 +23,6 @@ import { Poster } from './poster';
         <p class="note">This list may be out of date. Still reconnecting…</p>
       }
 
-      <div class="find" role="search">
-        <div class="ice">
-          <input
-            #find
-            type="search"
-            autocomplete="off"
-            enterkeyhint="search"
-            placeholder="Search Movies"
-            aria-label="Search Movies"
-            [value]="store.search()"
-            (input)="store.search.set(find.value)"
-            (keydown.enter)="find.blur()"
-          />
-          <span class="tally" role="status">{{ found() }}</span>
-          @if (store.search()) {
-            <button type="button" class="clear" aria-label="Clear search" (click)="store.search.set(''); find.focus()">
-              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-                <path d="M3 3 13 13M13 3 3 13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
-              </svg>
-            </button>
-          }
-        </div>
-      </div>
-
       @if (filterable() || rated().length) {
         <div class="section-head">
           @if (filterable()) {
@@ -78,6 +54,30 @@ import { Poster } from './poster';
           }
         </div>
       }
+
+      <div class="find" role="search">
+        <div class="ice">
+          <input
+            #find
+            type="search"
+            autocomplete="off"
+            enterkeyhint="search"
+            placeholder="Search Movies"
+            aria-label="Search Movies"
+            [value]="store.search()"
+            (input)="store.search.set(find.value)"
+            (keydown.enter)="find.blur()"
+          />
+          <span class="tally" role="status">{{ found() }}</span>
+          @if (store.search()) {
+            <button type="button" class="clear" aria-label="Clear search" (click)="store.search.set(''); find.focus()">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d="M3 3 13 13M13 3 3 13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+              </svg>
+            </button>
+          }
+        </div>
+      </div>
     }
 
     @if (store.canWrite()) {
