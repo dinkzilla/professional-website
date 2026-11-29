@@ -47,7 +47,7 @@ export const PODCAST_LINKS: { platform: string; label: string; url: string }[] =
         <!-- The podcast's logo, made with its cover art by podcast-art/build.sh. -->
         <img src="/podcast/logo-v1.webp" width="720" height="422" alt="Kiki’s Yule Swoon, the podcast" />
       </h2>
-      <p class="muted">Every review, in your favorite podcast app.</p>
+      <p class="muted">Find Kiki's reviews in your favorite podcast app.</p>
       @if (links.length) {
         <ul class="podcast-apps">
           @for (l of links; track l.platform) {
