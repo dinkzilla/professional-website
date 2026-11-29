@@ -3366,27 +3366,76 @@ app-emoji-burst app-rating-icons img {
 .podcast-apps {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 6px;
+  gap: 8px;
+  padding: 0;
   list-style: none;
 }
+/* Each app is a row on a card, led by its logo hung as a bauble, with an arrow out to the app. The RSS copy
+   is the same row, with a gold bauble. */
 .podcast-app {
-  --edge: color-mix(in srgb, var(--accent) 65%, #000);
   display: flex;
+  width: 100%;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: var(--accent);
-  color: var(--accent-ink);
+  gap: 12px;
+  min-height: 58px;
+  padding: 6px 14px 6px 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 2px 0 var(--line);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
   text-decoration: none;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s,
+    box-shadow 0.15s;
 }
-/* Each app is a bauble on its key. */
-.podcast-app::before {
-  content: '';
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  background: radial-gradient(circle at 35% 30%, #fff 0 12%, var(--star) 13% 60%, var(--gold));
+.podcast-app:hover {
+  border-color: var(--holly);
+  background: color-mix(in srgb, var(--holly) 7%, var(--surface));
+  box-shadow: 0 2px 0 var(--holly);
+}
+.podcast-app:active {
+  translate: 0 2px;
+  box-shadow: 0 0 0 var(--holly);
+}
+.podcast-app-logo {
+  width: 32px;
+  height: 36px;
+  flex: none;
+  margin-top: -4px;
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.25));
+}
+.podcast-app-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  line-height: 1.2;
+  font: 700 1rem var(--font-display);
+}
+.podcast-app-text small {
+  color: var(--muted);
+  font: 600 0.6875rem var(--font-body);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.podcast-app-go {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--muted);
+  transition:
+    color 0.15s,
+    translate 0.15s;
+}
+.podcast-app:hover .podcast-app-go {
+  color: var(--holly);
+}
+a.podcast-app:hover .podcast-app-go {
+  translate: 2px -2px;
 }
 .podcast-rss {
   display: flex;
