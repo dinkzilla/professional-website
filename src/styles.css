@@ -1107,10 +1107,12 @@ input[type='password'] {
 }
 
 /* Search the list */
+/* Inset by a tray's border and padding, so the bar lines up with the insides of the filter and the sort. */
 .find {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  margin-inline: 8px;
 }
 /* The search bar is a block of ice, white in both themes, dripping icicles. */
 .ice {
@@ -1120,7 +1122,9 @@ input[type='password'] {
   margin-bottom: 24px;
   border: 2px solid #94c6ea;
   border-radius: 8px;
+  /* Frost streaks that melt into white toward the bottom, so they don't run into the icicles. */
   background:
+    linear-gradient(transparent 15%, #fff 90%),
     linear-gradient(115deg, transparent 62%, #e3f3ff 62% 70%, transparent 70% 73%, #e3f3ff 73% 76%, transparent 76%),
     #fff;
   color: #14302a;
@@ -1130,7 +1134,8 @@ input[type='password'] {
   position: absolute;
   inset: 100% 8px auto;
   height: 32px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 32'%3E%3Cpath fill='%23fff' d='M0 1H2C7.5 1 8.5 10.5 10.8 18Q12 20 13.2 18C15.5 10.5 16.5 1 22 1H24C28.9 1 29.9 6.6 31.8 11Q33 13 34.2 11C36.1 6.6 37 1 42 1H43C49 1 50.1 16 52.8 28Q54 30 55.2 28C57.9 16 59 1 65 1H66C71 1 71.8 8.3 73.8 14Q75 16 76.2 14C78.2 8.3 79 1 84 1H85C90.5 1 91.5 12.7 93.8 22Q95 24 96.2 22C98.5 12.7 99.5 1 105 1H106C110.4 1 111.2 6.1 112.8 10Q114 12 115.2 10C116.8 6.1 117.6 1 122 1H123C129.1 1 130.2 14.9 132.8 26Q134 28 135.2 26C137.8 14.9 138.9 1 145 1H145C148.8 1 149.6 7.7 150.8 13Q152 15 153.2 13C154.4 7.7 155.2 1 159 1H160V-2H0Z'/%3E%3Cpath fill='none' stroke='%2394c6ea' stroke-width='2' stroke-linejoin='round' d='M0 1H2C7.5 1 8.5 10.5 10.8 18Q12 20 13.2 18C15.5 10.5 16.5 1 22 1H24C28.9 1 29.9 6.6 31.8 11Q33 13 34.2 11C36.1 6.6 37 1 42 1H43C49 1 50.1 16 52.8 28Q54 30 55.2 28C57.9 16 59 1 65 1H66C71 1 71.8 8.3 73.8 14Q75 16 76.2 14C78.2 8.3 79 1 84 1H85C90.5 1 91.5 12.7 93.8 22Q95 24 96.2 22C98.5 12.7 99.5 1 105 1H106C110.4 1 111.2 6.1 112.8 10Q114 12 115.2 10C116.8 6.1 117.6 1 122 1H123C129.1 1 130.2 14.9 132.8 26Q134 28 135.2 26C137.8 14.9 138.9 1 145 1H145C148.8 1 149.6 7.7 150.8 13Q152 15 153.2 13C154.4 7.7 155.2 1 159 1H160'/%3E%3C/svg%3E") round no-repeat;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 32' preserveAspectRatio='none'%3E%3Cpath fill='%23fff' d='M0 1H2C7.5 1 8.5 10.5 10.8 18Q12 20 13.2 18C15.5 10.5 16.5 1 22 1H24C28.9 1 29.9 6.6 31.8 11Q33 13 34.2 11C36.1 6.6 37 1 42 1H43C49 1 50.1 16 52.8 28Q54 30 55.2 28C57.9 16 59 1 65 1H66C71 1 71.8 8.3 73.8 14Q75 16 76.2 14C78.2 8.3 79 1 84 1H85C90.5 1 91.5 12.7 93.8 22Q95 24 96.2 22C98.5 12.7 99.5 1 105 1H106C110.4 1 111.2 6.1 112.8 10Q114 12 115.2 10C116.8 6.1 117.6 1 122 1H123C129.1 1 130.2 14.9 132.8 26Q134 28 135.2 26C137.8 14.9 138.9 1 145 1H145C148.8 1 149.6 7.7 150.8 13Q152 15 153.2 13C154.4 7.7 155.2 1 159 1H160V-2H0Z'/%3E%3Cpath fill='none' stroke='%2394c6ea' stroke-width='2' stroke-linejoin='round' vector-effect='non-scaling-stroke' d='M0 1H2C7.5 1 8.5 10.5 10.8 18Q12 20 13.2 18C15.5 10.5 16.5 1 22 1H24C28.9 1 29.9 6.6 31.8 11Q33 13 34.2 11C36.1 6.6 37 1 42 1H43C49 1 50.1 16 52.8 28Q54 30 55.2 28C57.9 16 59 1 65 1H66C71 1 71.8 8.3 73.8 14Q75 16 76.2 14C78.2 8.3 79 1 84 1H85C90.5 1 91.5 12.7 93.8 22Q95 24 96.2 22C98.5 12.7 99.5 1 105 1H106C110.4 1 111.2 6.1 112.8 10Q114 12 115.2 10C116.8 6.1 117.6 1 122 1H123C129.1 1 130.2 14.9 132.8 26Q134 28 135.2 26C137.8 14.9 138.9 1 145 1H145C148.8 1 149.6 7.7 150.8 13Q152 15 153.2 13C154.4 7.7 155.2 1 159 1H160'/%3E%3C/svg%3E") round no-repeat;
+  /* Round squeezes the tiles to fit; the drawing stretches sideways with them, so its top stays on the bar's edge. */
   background-size: 160px 32px;
   pointer-events: none;
 }
