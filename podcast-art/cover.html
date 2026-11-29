@@ -1,0 +1,262 @@
+<!doctype html>
+<!--
+  The podcast's cover art, rendered at 3000×3000 by build.sh into public/podcast/cover-v1.jpg.
+  It's public/logo/logo-600.png drawn large, as the site's header draws the name (src/styles.css, .top h1), but
+  tilted with the lines staggered, the gold holly microphone that marks audio reviews on the site joined to it,
+  "the podcast" signed under it like Kiki's, all as one sticker, and real snowflakes in place of its round snow dots, three times as many,
+  with fainter distant ones between them, pink hearts among them, and the site's sunburst behind the name.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face {
+        font-family: 'Sansita Swashed';
+        font-weight: 300 900;
+        src: url('../public/fonts/sansita-swashed-latin-v23.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'Yellowtail';
+        src: url('../public/fonts/yellowtail-latin-v25.woff2') format('woff2');
+      }
+      html,
+      body {
+        margin: 0;
+        width: 3000px;
+        height: 3000px;
+        overflow: hidden;
+      }
+      body {
+        position: relative;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(#f9a9d2, #a6ecd6);
+      }
+      /* The name: one white sticker edge for all of it, drawn as a layer under the letters (.edge), so where the
+         lines' edges meet they merge without covering any colour, and one shadow under the lot. */
+      .name {
+        display: grid;
+        font: 800 600px / 0.95 'Sansita Swashed';
+        text-align: center;
+        rotate: -7deg;
+        translate: -85px -95px;
+        filter: drop-shadow(0 46px 0 rgba(59, 16, 48, 0.28));
+      }
+      .name > p {
+        grid-area: 1 / 1;
+        position: relative;
+        margin: 0;
+        /* Each layer stacks on its own, so nothing of the edge (Kiki's included) can rise above any letter. */
+        isolation: isolate;
+      }
+      .name > p:not(.edge) {
+        z-index: 1;
+      }
+      .edge {
+        color: #fff;
+        -webkit-text-stroke: 90px #fff;
+        stroke-linejoin: round;
+      }
+      /* Each line nudged off centre, Yule to the left and Swoon to the right, with Kiki's going along with Yule. */
+      .yule,
+      .swoon {
+        display: inline-block;
+      }
+      .yule {
+        color: #e8173f;
+        translate: -0.44em 0;
+      }
+      .swoon {
+        color: #1f9459;
+        translate: 0.4em -0.14em;
+      }
+      .kikis {
+        position: absolute;
+        top: -0.27em;
+        left: -0.42em;
+        font: 400 0.5em/1 'Yellowtail';
+        white-space: nowrap;
+        rotate: -23deg;
+        z-index: 1;
+        color: #14051f;
+        -webkit-text-stroke: 0.014em #14051f;
+      }
+      /* The gold microphone on holly that marks audio reviews on the site, as a sticker of its own, in the space
+         after Yule and above the end of Swoon. */
+      .swoon {
+        position: relative;
+      }
+      .mic {
+        position: absolute;
+        z-index: 2;
+        right: 0.42em;
+        bottom: 0.5em;
+        width: 1em;
+        height: 1em;
+        rotate: 22deg;
+      }
+      /* "the podcast", signed under Swoon in the same script as Kiki's. */
+      .tagline {
+        position: absolute;
+        z-index: 1;
+        top: 2.05em;
+        right: 0.3em;
+        font: 400 0.42em/1 'Yellowtail';
+        white-space: nowrap;
+        rotate: -6deg;
+        color: #14051f;
+        -webkit-text-stroke: 0.014em #14051f;
+      }
+      .edge .tagline {
+        color: #fff;
+        -webkit-text-stroke: 0.3em #fff;
+      }
+      .edge .kikis {
+        color: #fff;
+        -webkit-text-stroke: 0.3em #fff;
+      }
+      /* The site's sunburst (src/styles.css, .scene-burst), soft, centred behind the name and fading out. */
+      .burst {
+        position: absolute;
+        inset: -25%;
+        background: repeating-conic-gradient(
+          from 0deg at 48% 47%,
+          rgba(255, 255, 255, 0.55) 0 9deg,
+          transparent 9deg 18deg,
+          rgba(255, 221, 87, 0.45) 18deg 27deg,
+          transparent 27deg 36deg
+        );
+        -webkit-mask: radial-gradient(circle at 48% 47%, #000 0 18%, transparent 46%);
+        mask: radial-gradient(circle at 48% 47%, #000 0 18%, transparent 46%);
+      }
+      /* Distant snowflakes: smaller and fainter, between the near ones. */
+      .flake.far {
+        opacity: 0.6;
+        filter: none;
+      }
+      /* cover.html#logo: just the sticker, on nothing, for the site (build.sh makes public/podcast/logo-v1.webp). */
+      .logo body {
+        background: none;
+      }
+      .logo .burst {
+        display: none;
+      }
+      .flake {
+        position: absolute;
+        translate: -50% -50%;
+        filter: drop-shadow(0 0 6px rgba(150, 60, 120, 0.25));
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute">
+      <!-- One arm of a snowflake, pointing up from the centre, with two pairs of branches. -->
+      <symbol id="flake" viewBox="-50 -50 100 100">
+        <g id="arm" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M0 0V-44M0 -18L-12 -30M0 -18L12 -30M0 -31L-8 -39M0 -31L8 -39" />
+        </g>
+        <use href="#arm" transform="rotate(60)" />
+        <use href="#arm" transform="rotate(120)" />
+        <use href="#arm" transform="rotate(180)" />
+        <use href="#arm" transform="rotate(240)" />
+        <use href="#arm" transform="rotate(300)" />
+        <circle r="7" fill="#fff" />
+      </symbol>
+      <!-- A pink heart, the shape of the list's rank hearts, with a glint. -->
+      <symbol id="heart" viewBox="0 0 32 30">
+        <path fill="#ff6fa5" stroke="#e8457f" stroke-width="1.6" stroke-linejoin="round" d="M16 28C16 28 1.5 18.5 1.5 9.5C1.5 4.8 5.2 1.5 9.2 1.5C12.2 1.5 14.8 3.1 16 5.5C17.2 3.1 19.8 1.5 22.8 1.5C26.8 1.5 30.5 4.8 30.5 9.5C30.5 18.5 16 28 16 28Z" />
+        <ellipse cx="8.8" cy="8" rx="2.6" ry="1.6" fill="#fff" opacity="0.7" transform="rotate(-35 8.8 8)" />
+      </symbol>
+    </svg>
+    <div class="burst"></div>
+    <div class="name">
+      <p class="edge" aria-hidden="true"><span class="kikis">Kiki’s</span> <span class="yule">Yule</span><br /><span class="swoon">Swoon<span class="tagline">the podcast</span>
+        <svg class="mic" viewBox="-4 -4 40 40" overflow="visible" aria-hidden="true">
+          <filter id="edge" x="-50%" y="-50%" width="200%" height="200%">
+            <feMorphology in="SourceAlpha" operator="dilate" radius="3.6" result="grown" />
+            <feFlood flood-color="#fff" />
+            <feComposite in2="grown" operator="in" />
+          </filter>
+          <g filter="url(#edge)">
+          <g stroke="#14402f" stroke-width="1.2" stroke-linejoin="round">
+            <path fill="#1a7a4a" d="M15 27C11 29 6 29 3 26C5 25 5 23 4 21C8 20 12 22 15 27Z" />
+            <path fill="#1a7a4a" d="M17 27C21 29 26 29 29 26C27 25 27 23 28 21C24 20 20 22 17 27Z" />
+          </g>
+          <g fill="#c8102e" stroke="#7a0a1c" stroke-width="0.8">
+            <circle cx="13" cy="28.5" r="2" />
+            <circle cx="19" cy="28.5" r="2" />
+            <circle cx="16" cy="30" r="2" />
+          </g>
+          <path fill="none" stroke="#a8770f" stroke-width="2.4" stroke-linecap="round" d="M8 12.5a8 8 0 0 0 16 0M16 20.5v4.5" />
+          <rect x="11" y="1.5" width="10" height="16" rx="5" fill="#f4c542" stroke="#a8770f" stroke-width="1.4" />
+          <path fill="none" stroke="#a8770f" stroke-width="1" stroke-linecap="round" d="M13.5 5.5h5M13 8.5h6M13 11.5h6M13.5 14.5h5" />
+          <g fill="#e0304e" stroke="#7a0a1c" stroke-width="0.9" stroke-linejoin="round">
+            <path d="M16 22C13 19 9.5 19.5 9.5 21.5C9.5 23.5 13 24 16 22Z" />
+            <path d="M16 22C19 19 22.5 19.5 22.5 21.5C22.5 23.5 19 24 16 22Z" />
+            <circle cx="16" cy="22" r="1.6" />
+          </g>
+        </g>
+      </svg>
+      </span></p>
+      <p><span class="kikis">Kiki’s</span> <span class="yule">Yule</span><br /><span class="swoon">Swoon<span class="tagline">the podcast</span>
+        <svg class="mic" viewBox="-4 -4 40 40" aria-hidden="true">
+        <g>
+          <g stroke="#14402f" stroke-width="1.2" stroke-linejoin="round">
+            <path fill="#1a7a4a" d="M15 27C11 29 6 29 3 26C5 25 5 23 4 21C8 20 12 22 15 27Z" />
+            <path fill="#1a7a4a" d="M17 27C21 29 26 29 29 26C27 25 27 23 28 21C24 20 20 22 17 27Z" />
+          </g>
+          <g fill="#c8102e" stroke="#7a0a1c" stroke-width="0.8">
+            <circle cx="13" cy="28.5" r="2" />
+            <circle cx="19" cy="28.5" r="2" />
+            <circle cx="16" cy="30" r="2" />
+          </g>
+          <path fill="none" stroke="#a8770f" stroke-width="2.4" stroke-linecap="round" d="M8 12.5a8 8 0 0 0 16 0M16 20.5v4.5" />
+          <rect x="11" y="1.5" width="10" height="16" rx="5" fill="#f4c542" stroke="#a8770f" stroke-width="1.4" />
+          <path fill="none" stroke="#a8770f" stroke-width="1" stroke-linecap="round" d="M13.5 5.5h5M13 8.5h6M13 11.5h6M13.5 14.5h5" />
+          <g fill="#e0304e" stroke="#7a0a1c" stroke-width="0.9" stroke-linejoin="round">
+            <path d="M16 22C13 19 9.5 19.5 9.5 21.5C9.5 23.5 13 24 16 22Z" />
+            <path d="M16 22C19 19 22.5 19.5 22.5 21.5C22.5 23.5 19 24 16 22Z" />
+            <circle cx="16" cy="22" r="1.6" />
+          </g>
+        </g>
+      </svg>
+      </span></p>
+    </div>
+    <script>
+      const logoOnly = location.hash === '#logo';
+      if (logoOnly) document.documentElement.classList.add('logo');
+      // [left %, top %, size px, turn deg]: 15 flakes, three for each of the logo's 5 dots, kept clear of the name.
+      const flakes = [
+        [7, 7, 190, 5], [24, 15, 140, 20], [40, 5, 210, 10], [57, 13, 150, 35], [74, 5, 190, 15],
+        [90, 22, 230, 0], [6, 32, 130, 30], [5, 52, 150, 12], [12, 71, 220, 18], [95, 71, 140, 40],
+        [27, 89, 150, 8], [45, 84, 130, 28], [62, 93, 200, 22], [80, 84, 160, 3], [93, 93, 210, 25],
+      ];
+      // Distant ones, smaller and fainter, in the gaps between those.
+      const far = [
+        [15, 4, 70, 12], [32, 11, 80, 40], [48, 9, 60, 25], [65, 15, 75, 5], [82, 4, 70, 30], [96, 10, 60, 18],
+        [14, 25, 70, 22], [31, 24, 60, 8], [66, 25, 70, 35], [81, 31, 80, 14], [97, 42, 70, 28], [3, 40, 60, 5],
+        [17, 58, 70, 38], [2, 67, 80, 20], [88, 62, 70, 10], [84, 75, 60, 32], [21, 80, 70, 15], [36, 95, 80, 26],
+        [53, 89, 70, 12], [71, 90, 60, 36], [88, 96, 70, 6], [99, 84, 60, 22], [5, 95, 70, 30], [36, 76, 60, 18],
+      ];
+      // Pink hearts among the snow, near and distant: [left %, top %, size px, turn deg].
+      const hearts = [
+        [16, 9, 120, -12], [49, 23, 100, 10], [83, 14, 130, 14], [96, 52, 110, -8], [3, 15, 100, 8],
+        [9, 61, 130, -10], [20, 92, 110, 12], [53, 96, 100, -6], [71, 84, 120, 8],
+      ];
+      const farHearts = [[28, 3, 60, 10], [60, 4, 55, -10], [75, 22, 60, 6], [2, 85, 60, -8], [44, 92, 55, 12], [92, 80, 60, -4]];
+      if (!logoOnly) for (const [list, kind, shape] of [[far, 'flake far', 'flake'], [farHearts, 'flake far', 'heart'], [flakes, 'flake', 'flake'], [hearts, 'flake', 'heart']]) {
+        for (const [x, y, size, turn] of list) {
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('class', kind);
+          svg.setAttribute('width', size);
+          svg.setAttribute('height', size);
+          svg.style.left = x + '%';
+          svg.style.top = y + '%';
+          svg.style.rotate = turn + 'deg';
+          svg.innerHTML = `<use href="#${shape}" />`;
+          document.body.append(svg);
+        }
+      }
+    </script>
+  </body>
+</html>

@@ -14,6 +14,9 @@
  *   gcloud auth application-default login
  *   npm --prefix functions run migrate-ids             # look first
  *   npm --prefix functions run migrate-ids -- --apply  # then do it
+ *
+ * Don't run it once the podcast is listed anywhere if it would rename anything: a recording's id is its
+ * podcast episode's id (functions/src/podcast.ts), and a changed one shows every listener a duplicate episode.
  */
 import { initializeApp } from 'firebase-admin/app';
 import { DocumentData, DocumentReference, getFirestore } from 'firebase-admin/firestore';

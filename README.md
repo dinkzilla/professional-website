@@ -68,6 +68,26 @@ npm --prefix functions run migrate-ids -- --apply
 
 With `--apply`, it also makes a waveform for every recording that hasn't got one. If one is ever missing later, `npm --prefix functions run backfill-waveforms` makes just those.
 
+## Podcast
+
+Published audio reviews are also a podcast, **Kiki’s Yule Swoon**, for Apple Podcasts, Spotify and every other app. Its feed is `https://yuleswoon.com/podcast.xml`, made by the `podcast` Cloud Function (`functions/src/podcast.ts`, sent there by `firebase.json`) straight from Firestore. Never change that address once the podcast is listed anywhere: it's how every app finds it.
+
+- Each published recording is one episode, playing its newest finished version. Publishing the same recording again quietly replaces the episode's audio, without announcing a new episode. Publishing a different recording of the movie (a re-review) makes a new episode; its title starts as “(Re-Review)”, then “(Re-Review #2)” and so on. On the site, each publish still makes a version of its own, as above.
+- An episode is dated by its recording's first published version, and only appears once its movie has every score saved, as the site shows it. Finish rating before publishing: an episode that turns up later keeps its earlier date, and apps may not show it as new. Kiki's list says so under Published while scores are missing. Clearing a score later takes the episode out of the feed again, and apps may delete it.
+- New episodes reach the feed within 15 minutes (Hosting keeps it that long), then each app on its own schedule.
+- Deleting a published version takes it out of the feed, but not off listeners' devices. After republishing, wait about a day before deleting the version it replaced, so apps working from an older copy of the feed can still play it. Deleting a recording's first published version moves its episode's date later.
+- A recording's id is its episode's id, so it must never change once the podcast is listed (see `migrate-ids`).
+- If something goes wrong reading Firestore or Storage, the feed answers with an error rather than fewer episodes, which apps could take as deleted.
+- The cover art is `public/podcast/cover-v1.jpg`, made from `podcast-art/cover.html` by `podcast-art/build.sh` (needs Google Chrome), which also makes `public/podcast/logo-v1.webp`, the logo alone on nothing, for the home page's podcast box. A new design should get a new name (`cover-v2.jpg`, and `SHOW.image` in `functions/src/podcast.ts`), so apps fetch it again.
+- The site links to it in one place: the **Podcast** button on the home page, which opens a list of apps from `PODCAST_LINKS` in `src/app/podcast-links.ts` (only the filled-in ones show) and **Copy RSS link**. The page head also names the feed, so browsers and apps can find it from the site's address.
+
+### Going live
+
+1. Settle the show's description and owner email in `SHOW` (`functions/src/podcast.ts`), and deploy. Do this before submitting anywhere: directories keep what they first read. Anyone who opens the feed can read the email, and Spotify and YouTube send their verification codes to it.
+2. Check the feed: open it, run it through <https://podba.se/validate/> and <https://castfeedvalidator.com/>, and compare its episodes with the published reviews on the site (any missing is waiting on scores).
+3. Submit `https://yuleswoon.com/podcast.xml` to Apple Podcasts Connect (Overcast, Castro and others list from Apple), Spotify for Creators, YouTube Studio (Create → New podcast → RSS feed), Amazon Music for Podcasters, Pocket Casts (pocketcasts.com/submit) and Podcast Index (podcastindex.org/add).
+4. As each lists it, put its address in `PODCAST_LINKS` and deploy.
+
 ## Deploys
 
 Deploys are by hand. `npm run deploy` builds the site and deploys it, `firestore.rules`, `storage.rules` and the functions. Firebase skips functions that haven't changed.
@@ -155,6 +175,7 @@ What's sent:
   - `podcast_progress` at each tenth heard during a listen, with `percent` (10–90). Only steady playing counts, so skipping ahead doesn't. Dividing each `percent`'s count by the starts shows how far people listen.
   - `podcast_complete` when the end is reached.
   - `podcast_seek` when the slider is moved by more than two seconds, with `direction` (`back` or `forward`), `from_sec`, `to_sec`, `from_percent` and `to_percent`. Going back shows what gets heard again; going forward shows what gets skipped.
+- `podcast_subscribe` when a choice is made in the home page's podcast box, with `platform` (`apple`, `spotify`, `youtube`, `pocketcasts`, `overcast` or `rss_copy`).
 
-Analytics reports show event parameters only once they're registered: Analytics → Admin → Custom definitions → Create custom dimension, event-scoped, for `podcast_title`, `movie_title`, `percent`, `direction`, `to_percent`, `play_count`, `replay`, `sort` and `filter`. They count only from when they're registered. Explore → Free form, with event name and `percent` as rows and event count as the value, filtered to one `podcast_title`, gives the drop-off curve. Linking BigQuery (Admin → BigQuery links) keeps every event with all its parameters, registered or not.
+Analytics reports show event parameters only once they're registered: Analytics → Admin → Custom definitions → Create custom dimension, event-scoped, for `podcast_title`, `movie_title`, `percent`, `direction`, `to_percent`, `play_count`, `replay`, `sort`, `filter` and `platform`. They count only from when they're registered. Explore → Free form, with event name and `percent` as rows and event count as the value, filtered to one `podcast_title`, gives the drop-off curve. Linking BigQuery (Admin → BigQuery links) keeps every event with all its parameters, registered or not.
 

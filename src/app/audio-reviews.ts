@@ -6,6 +6,8 @@ import { MovieStore } from './movie-store';
 import { Published, Review, ReviewStore, Upload } from './review-store';
 import { jingleLengths, loadJingles } from './jingles';
 import { MixPlayer } from './mix-player';
+import { rereviewTitle } from './rereview';
+import { CRITERIA, answered } from './criteria';
 
 /** A guard against a recording nobody stopped. Recording stops and saves here. */
 const MAX_SECONDS = 45 * 60;
@@ -161,7 +163,6 @@ function lengthOfRecording(r: Review): number {
               </span>
             } @else if (publishing() === r.id) {
               <form class="publish" (submit)="publish($event, r)">
-                <p class="muted">Publishes the recording as it’s edited now, {{ clock(finalLength(r)) }} long, as a new episode.</p>
                 <label for="pub-title">Title</label>
                 <input id="pub-title" type="text" required [value]="pubTitle()" (input)="pubTitle.set($any($event.target).value)" />
                 <label for="pub-notes">Notes</label>
@@ -207,6 +208,9 @@ function lengthOfRecording(r: Review): number {
 
     @if (store.published().length) {
       <h4 class="audio-sub">Published</h4>
+      @if (heldBack()) {
+        <p class="note">In the podcast once every score is in.</p>
+      }
       <ul class="recordings">
         @for (p of store.published(); track p.id) {
           <li>
@@ -438,9 +442,32 @@ export class AudioReviews implements OnInit, OnDestroy {
     this.stopPlaying();
   }
 
+  /**
+   * Whether this movie's finished versions are kept out of the podcast because its saved scores aren't all in
+   * (functions/src/podcast.ts only includes movies the site shows).
+   */
+  protected readonly heldBack = computed(() => {
+    const movie = this.movies.byId(this.movieId());
+    return !!movie && answered(movie.scores) < CRITERIA.length && this.store.published().some((p) => p.status === 'done');
+  });
+
+  /**
+   * The title a publish starts with: the recording's own if it's been published before (republishing replaces
+   * its podcast episode), "(Re-Review)" and so on if another recording of the movie is already out, as that
+   * makes a new episode, or else the movie's title.
+   */
+  private startingTitle(r: Review): string {
+    const movieTitle = this.movies.byId(this.movieId())?.title ?? '';
+    const published = this.store.published();
+    const own = published.find((p) => p.source.reviewId === r.id && p.title.trim());
+    if (own) return own.title;
+    const others = published.filter((p) => p.status === 'done' && p.source.reviewId !== r.id);
+    return others.length ? rereviewTitle(movieTitle, others.map((p) => p.title)) : movieTitle;
+  }
+
   protected startPublishing(r: Review) {
     this.confirming.set('');
-    this.pubTitle.set(this.movies.byId(this.movieId())?.title ?? '');
+    this.pubTitle.set(this.startingTitle(r));
     this.pubNotes.set('');
     this.publishing.set(r.id);
   }

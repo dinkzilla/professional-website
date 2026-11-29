@@ -5,13 +5,14 @@ import { MovieDetail } from './movie-detail';
 import { MovieForm } from './movie-form';
 import { MovieList } from './movie-list';
 import { MovieStore } from './movie-store';
+import { PodcastLinks } from './podcast-links';
 import { ReviewStore } from './review-store';
 import { SignIn } from './sign-in';
 import { ThemeService } from './theme';
 
 @Component({
   selector: 'app-root',
-  imports: [MovieList, MovieDetail, MovieForm, SignIn],
+  imports: [MovieList, MovieDetail, MovieForm, PodcastLinks, SignIn],
   template: `
     <header class="top" [class.sub]="view().name !== 'list'">
       <div class="wrap">
@@ -34,6 +35,7 @@ import { ThemeService } from './theme';
             }
           </svg>
         </button>
+        <app-podcast-links />
       }
       @if (store.error()) {
         <p class="error" role="alert">{{ store.error() }}</p>
