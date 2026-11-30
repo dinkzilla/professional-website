@@ -13,7 +13,7 @@ export const PODCAST_LINKS: { platform: string; label: string; url: string }[] =
   { platform: 'spotify', label: 'Spotify', url: 'https://open.spotify.com/show/12yGp3YLUDjO3F9dGa4uns' },
   { platform: 'youtube', label: 'YouTube Music', url: '' },
   { platform: 'pocketcasts', label: 'Pocket Casts', url: 'https://pca.st/pofi5gzo' },
-  { platform: 'overcast', label: 'Overcast', url: '' },
+  { platform: 'overcast', label: 'Overcast', url: 'https://overcast.fm/itunes6840784194' },
 ];
 
 /**
