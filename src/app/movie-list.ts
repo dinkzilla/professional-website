@@ -5,10 +5,11 @@ import { LookupHit, MovieLookup } from './movie-lookup';
 import { MovieStore } from './movie-store';
 import { urlFor } from './routes';
 import { Poster } from './poster';
+import { Recommend } from './recommend';
 
 @Component({
   selector: 'app-movie-list',
-  imports: [NgTemplateOutlet, Poster],
+  imports: [NgTemplateOutlet, Poster, Recommend],
   template: `
     @if (store.status() === 'unavailable') {
       <p class="empty">The ratings can’t be reached right now. Check your connection and reload the page.</p>
@@ -78,6 +79,8 @@ import { Poster } from './poster';
           }
         </div>
       </div>
+
+      <app-recommend />
     }
 
     @if (store.canWrite()) {

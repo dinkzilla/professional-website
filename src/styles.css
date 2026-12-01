@@ -3454,3 +3454,228 @@ a.podcast-app:hover .podcast-app-go {
   align-self: center;
   min-height: 40px;
 }
+
+/* Suggest a movie: a quiet line under the search bar, between thin rules, for visitors only. */
+.suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 6px;
+  margin: -6px 8px 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+.suggest::before,
+.suggest::after {
+  content: '';
+  flex: 1 1 24px;
+  min-width: 24px;
+  border-top: 1.5px dashed var(--line);
+}
+.suggest-link {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+.suggest-link:hover {
+  text-decoration-style: wavy;
+}
+
+/* The letter to Kiki: cream writing paper inside an airmail border striped like a candy cane, with a tree
+   stamp and a North Pole postmark. The paper stays cream in both themes, like the ice of the search bar. */
+.letter {
+  --paper: #fffaf0;
+  --pen: #3a2418;
+  --rule: #e5d6b8;
+  /* The light theme's berry red in both themes, on the cream paper. */
+  --accent: #b01e3a;
+  --accent-ink: #fff;
+  inset: 0;
+  width: min(26rem, 100% - 24px);
+  max-height: calc(100% - 24px);
+  margin: auto;
+  padding: 10px;
+  overflow: auto;
+  border: 0;
+  border-radius: 10px;
+  background: repeating-linear-gradient(-45deg, #c8102e 0 14px, #fff 14px 24px, #1a7a4a 24px 38px, #fff 38px 48px);
+  box-shadow: 0 10px 30px rgb(20 5 31 / 0.35);
+  color: var(--pen);
+}
+.letter::backdrop {
+  background: rgba(20, 5, 31, 0.45);
+}
+.letter:popover-open {
+  display: block;
+}
+.letter-form,
+.letter-sent {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px 20px 16px;
+  border-radius: 4px;
+  background: var(--paper);
+}
+.letter h2 {
+  /* Not a gift tag like the list's other headings. */
+  display: block;
+  align-self: stretch;
+  margin: 0;
+  padding: 0 110px 0 0;
+  border-radius: 0;
+  background: none;
+  rotate: none;
+  color: var(--accent);
+  font: 400 2rem/1.1 var(--font-script);
+}
+.letter-sent h2 {
+  padding: 0;
+}
+.letter-lede {
+  margin: -6px 0 2px;
+  font-style: italic;
+}
+.letter-stamp,
+.letter-postmark {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+.letter-stamp {
+  top: 22px;
+  right: 22px;
+  width: 44px;
+  height: 52px;
+  rotate: 4deg;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.2));
+}
+.letter-postmark {
+  top: 30px;
+  right: 46px;
+  width: 72px;
+  height: 40px;
+  color: rgb(58 36 24 / 0.45);
+  rotate: -10deg;
+}
+.letter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.letter-field > span {
+  color: #7a6450;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+/* Answers are written on the ruled lines of the paper. */
+.letter .letter-field input,
+.letter .letter-field textarea {
+  width: 100%;
+  min-height: 0;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--pen);
+  font: 600 1.0625rem/1.75rem var(--font-body);
+}
+.letter .letter-field input {
+  border-bottom: 1.5px solid var(--rule);
+}
+.letter .letter-field textarea {
+  padding-top: 0;
+  resize: none;
+  overflow-y: auto;
+  background: repeating-linear-gradient(transparent 0 calc(1.75rem - 1.5px), var(--rule) calc(1.75rem - 1.5px) 1.75rem) local;
+}
+.letter .letter-field input::placeholder,
+.letter .letter-field textarea::placeholder {
+  color: #b3a28a;
+  font-weight: 500;
+}
+.letter .letter-field input:focus,
+.letter .letter-field textarea:focus {
+  border-bottom-color: var(--accent);
+}
+.letter .letter-field textarea:focus {
+  background-image: repeating-linear-gradient(transparent 0 calc(1.75rem - 1.5px), #e8b4be calc(1.75rem - 1.5px) 1.75rem);
+}
+/* Signed off at the bottom right, in the script of the greeting: "Love," with the name on the line below. */
+.letter-sign {
+  gap: 0;
+  align-self: flex-end;
+  width: min(100%, 14rem);
+  margin-top: 4px;
+}
+.letter-sign > span {
+  color: var(--pen);
+  font: 400 1.5rem var(--font-script);
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* The name is indented under "With Love,", as it would be signed by hand. */
+.letter .letter-sign input {
+  width: calc(100% - 1.75rem);
+  margin-left: 1.75rem;
+  font-family: var(--font-script);
+  font-size: 1.375rem;
+  font-weight: 400;
+}
+.letter-trap {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.letter .note {
+  border-left-color: var(--accent);
+  color: var(--accent);
+}
+.letter-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+.letter .btn.quiet {
+  color: #7a6450;
+}
+.letter-sent {
+  align-items: center;
+  padding-top: 72px;
+  text-align: center;
+}
+.letter-sent p {
+  margin: 0;
+}
+.letter-envelope {
+  width: 120px;
+  height: 84px;
+  animation: letter-off 0.6s ease-out both;
+}
+@keyframes letter-off {
+  from {
+    translate: 0 16px;
+    rotate: -8deg;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .letter-envelope {
+    animation: none;
+  }
+}
