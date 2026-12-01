@@ -1,16 +1,13 @@
 import { initializeApp } from 'firebase-admin/app';
 import { setGlobalOptions } from 'firebase-functions/v2';
-import { defineSecret, defineString } from 'firebase-functions/params';
-import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onRequest } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getDownloadURL, getStorage } from 'firebase-admin/storage';
 import { onObjectFinalized } from 'firebase-functions/v2/storage';
 import { RECORDING, makePeaks, renderPublished } from './jobs.js';
 import { FeedVersion, SHOW, parseAudioPath, pickEpisodes, podcastXml } from './podcast.js';
-import { RECOMMEND_TO, readRecommendation, recommendationEmail } from './recommend.js';
 import { fullyRated, sitemapXml } from './sitemap.js';
-import { createTransport } from 'nodemailer';
 
 initializeApp();
 
@@ -113,23 +110,3 @@ export const podcastAudio = onRequest({ memory: '256MiB', maxInstances: 3 }, asy
     res.status(500).type('text/plain').send('This episode is unavailable right now. Try again soon.');
   }
 });
-
-/**
- * The mail server that sends visitors' movie suggestions to Kiki, as a URL with its login, such as
- * smtps://kiki%40yuleswoon.com:<app password>@smtp.gmail.com. Set it with `firebase functions:secrets:set SMTP_URL`.
- */
-const SMTP_URL = defineSecret('SMTP_URL');
-/** Who the suggestions come from. Must be an address the mail server lets SMTP_URL's login send as. */
-const MAIL_FROM = defineString('MAIL_FROM', { default: 'Yule Swoon <kiki@yuleswoon.com>' });
-
-/** Emails Kiki each movie a visitor suggests (src/app/recommend.ts), then notes when it went. */
-export const recommendationCreated = onDocumentCreated(
-  { document: 'recommendations/{recommendation}', secrets: [SMTP_URL], memory: '256MiB', maxInstances: 1 },
-  async (event) => {
-    const r = readRecommendation(event.data?.data());
-    if (!r) return;
-    const { subject, text } = recommendationEmail(r);
-    await createTransport(SMTP_URL.value()).sendMail({ from: MAIL_FROM.value(), to: RECOMMEND_TO, subject, text });
-    await event.data?.ref.update({ emailedAt: new Date().toISOString() });
-  },
-);

@@ -1,16 +1,19 @@
 import { Component, inject, signal } from '@angular/core';
-import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { AnalyticsService } from './analytics';
 import { AuthService } from './auth';
-import { firestore } from './firebase';
 
-/** The longest each answer can be. Must match the recommendations rule in firestore.rules. */
+/**
+ * The Web3Forms access key that emails each letter to kiki@yuleswoon.com. Made at web3forms.com with that
+ * address. Not a secret: it can only send to that inbox, and is meant to sit in a page's code.
+ */
+export const WEB3FORMS_KEY = '58cbdfec-70e0-47e3-9c13-06966ecdec34';
+
+/** The longest each answer can be. */
 export const RECOMMEND_LIMITS = { name: 80, title: 120, where: 120, why: 2000 } as const;
 
 /**
  * The line under the search bar inviting visitors to suggest a movie, and the letter it opens to Kiki. Sending
- * it adds a doc to recommendations, and the recommendationCreated Cloud Function emails it to Kiki. Kiki
- * doesn't see it.
+ * it posts to Web3Forms, which emails it to Kiki. Kiki doesn't see it.
  */
 @Component({
   selector: 'app-recommend',
@@ -249,11 +252,27 @@ export class Recommend {
 
     this.sending.set(true);
     try {
-      if (!firestore) throw new Error('Firebase isn’t set up');
-      await addDoc(collection(firestore, 'recommendations'), {
-        ...letter,
-        createdAt: serverTimestamp(),
+      if (!WEB3FORMS_KEY) throw new Error('WEB3FORMS_KEY isn’t set');
+      const res = await fetch('https://api.web3forms.com/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        // Each answer is listed in the email under its name here.
+        body: JSON.stringify({
+          access_key: WEB3FORMS_KEY,
+          subject: `${letter.name} has recommended that you watch ${letter.title}`,
+          from_name: 'Yule Swoon',
+          'Your Name': letter.name,
+          'Movie Title': letter.title,
+          'Where to Watch': letter.where,
+          'Why do you recommend it?': letter.why,
+        }),
       });
+      const reply = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        message?: string;
+      } | null;
+      if (!res.ok || !reply?.success)
+        throw new Error(reply?.message || `Web3Forms answered ${res.status}`);
       this.analytics.log('recommend_send');
       this.done(form, letter.name);
     } catch (err) {
