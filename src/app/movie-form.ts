@@ -23,13 +23,24 @@ import { ReviewStore } from './review-store';
           <input id="f-title" type="text" required [value]="d.title" (input)="patch({ title: $any($event.target).value })" />
         </div>
 
-        <div class="field">
-          <label for="f-network">Network</label>
-          <input id="f-network" type="text" [value]="d.network" (input)="patch({ network: $any($event.target).value })" />
+        <div class="field" role="group" aria-labelledby="f-networks">
+          <span class="label" id="f-networks">Network</span>
           <div class="chips">
             @for (n of networks(); track n) {
-              <button type="button" class="chip" [class.on]="d.network === n" (click)="patch({ network: n })">{{ n }}</button>
+              <button type="button" class="chip" [class.on]="d.networks.includes(n)" [attr.aria-pressed]="d.networks.includes(n)" (click)="toggleNetwork(n)">
+                {{ n }}
+              </button>
             }
+          </div>
+          <div class="date-row">
+            <input
+              #other
+              type="text"
+              aria-label="Another network"
+              placeholder="Another network"
+              (keydown.enter)="$event.preventDefault(); addNetwork(other)"
+            />
+            <button type="button" class="chip" (click)="addNetwork(other)">Add</button>
           </div>
         </div>
 
@@ -145,8 +156,9 @@ export class MovieForm implements OnInit, OnDestroy {
 
   protected readonly sum = computed(() => fmt(total(this.draft()?.scores ?? {})));
   protected readonly count = computed(() => answered(this.draft()?.scores ?? {}));
+  /** Every network to offer: the usual ones, any other movie's, and any added on this form. */
   protected readonly networks = computed(() => [
-    ...new Set([...DEFAULT_NETWORKS, ...this.store.movies().map((m) => m.network).filter(Boolean)]),
+    ...new Set([...DEFAULT_NETWORKS, ...this.store.movies().flatMap((m) => m.networks), ...(this.draft()?.networks ?? [])]),
   ]);
 
   ngOnInit() {
@@ -182,6 +194,22 @@ export class MovieForm implements OnInit, OnDestroy {
     const draft = { ...d, ...change };
     this.draft.set(draft);
     this.kept = keepDraft(this.draftKey, { base: this.base, draft });
+  }
+
+  protected toggleNetwork(n: string) {
+    const d = this.draft();
+    if (!d) return;
+    this.patch({ networks: d.networks.includes(n) ? d.networks.filter((x) => x !== n) : [...d.networks, n] });
+  }
+
+  /** Picks the network typed in, matching one already offered whatever its case. */
+  protected addNetwork(input: HTMLInputElement) {
+    const d = this.draft();
+    const typed = input.value.trim().replace(/\s+/g, ' ');
+    input.value = '';
+    if (!d || !typed) return;
+    const n = this.networks().find((x) => x.toLowerCase() === typed.toLowerCase()) ?? typed;
+    if (!d.networks.includes(n)) this.patch({ networks: [...d.networks, n] });
   }
 
   protected setDate(i: number, value: string) {
@@ -241,7 +269,7 @@ export class MovieForm implements OnInit, OnDestroy {
     if (!d || this.saving() || this.reviews.recording()) return;
     this.saving.set(true);
     const { draftKey, kept } = this;
-    const data = { ...d, title: d.title.trim(), network: d.network.trim(), watched: watchDates(d.watched) };
+    const data = { ...d, title: d.title.trim(), networks: d.networks.map((n) => n.trim()).filter(Boolean), watched: watchDates(d.watched) };
     const id = await this.store.save(this.id(), data, () => clearDraft(draftKey, kept));
     this.saving.set(false);
     if (id && !this.destroyed) this.store.go({ name: 'detail', id });

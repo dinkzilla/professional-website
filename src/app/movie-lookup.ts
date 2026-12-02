@@ -13,7 +13,7 @@ export interface LookupHit {
 }
 
 export interface LookupDetails {
-  network: string;
+  networks: string[];
   director: string;
   stars: string[];
 }
@@ -56,9 +56,9 @@ export class MovieLookup {
     }));
   }
 
-  /** Network (best guess from the production companies), director and the two leads. */
+  /** Networks (best guess from the production companies), director and the two leads. */
   async details(tmdbId: number): Promise<LookupDetails> {
-    const empty: LookupDetails = { network: '', director: '', stars: [] };
+    const empty: LookupDetails = { networks: [], director: '', stars: [] };
     try {
       const res = await fetch(
         `${API}/movie/${tmdbId}?api_key=${encodeURIComponent(this.key())}&append_to_response=credits`,
@@ -66,10 +66,9 @@ export class MovieLookup {
       if (!res.ok) return empty;
       const body = await res.json();
       const companies: string[] = (body.production_companies ?? []).map((c: any) => String(c.name));
-      const network =
-        ['Hallmark', 'Netflix', 'Lifetime', 'Great American'].find((known) =>
-          companies.some((n) => n.toLowerCase().includes(known.toLowerCase())),
-        ) ?? '';
+      const networks = ['Hallmark', 'Netflix', 'Lifetime', 'Great American'].filter((known) =>
+        companies.some((n) => n.toLowerCase().includes(known.toLowerCase())),
+      );
       const director = (body.credits?.crew ?? [])
         .filter((c: any) => c.job === 'Director')
         .map((c: any) => String(c.name))
@@ -78,7 +77,7 @@ export class MovieLookup {
         .sort((x: any, y: any) => (x.order ?? 99) - (y.order ?? 99))
         .slice(0, 2)
         .map((c: any) => String(c.name));
-      return { network, director, stars };
+      return { networks, director, stars };
     } catch {
       return empty;
     }

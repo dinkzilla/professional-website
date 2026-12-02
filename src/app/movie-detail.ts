@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { AuthService } from './auth';
-import { BASE, CRITERIA, Criterion, answered, choiceColor, fmt, fmtDate, groupStart, ranked, total } from './criteria';
+import { BASE, CRITERIA, Criterion, answered, choiceColor, fmt, fmtDate, groupStart, networkList, ranked, total } from './criteria';
 import { MovieStore } from './movie-store';
 import { EpisodePlayer } from './episode-player';
 import { Poster } from './poster';
@@ -47,7 +47,7 @@ import { Thermometer } from './thermometer';
           </dl>
         </header>
 
-        @if (m.network || m.director || m.stars.length || m.released) {
+        @if (m.networks.length || m.director || m.stars.length || m.released) {
           <dl class="credits">
             @if (m.stars.length) {
               <div><dt>Starring</dt><dd>{{ m.stars.join(' and ') }}</dd></div>
@@ -58,8 +58,8 @@ import { Thermometer } from './thermometer';
             @if (m.released) {
               <div><dt>Released</dt><dd>{{ date(m.released) }}</dd></div>
             }
-            @if (m.network) {
-              <div><dt>Network</dt><dd>{{ m.network }}</dd></div>
+            @if (m.networks.length) {
+              <div><dt>{{ m.networks.length > 1 ? 'Networks' : 'Network' }}</dt><dd>{{ networkList(m) }}</dd></div>
             }
           </dl>
         }
@@ -125,6 +125,7 @@ export class MovieDetail {
 
   protected readonly criteria = CRITERIA;
   protected readonly groupStart = groupStart;
+  protected readonly networkList = networkList;
   protected readonly base = BASE;
   protected readonly choiceColor = choiceColor;
   /** Whether Delete is asking to be confirmed. Starts over when Back or Forward swaps in another movie. */

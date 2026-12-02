@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
-import { CRITERIA, Movie, answered, blankMovie, fmt, matchesSearch, ranked, total, lastWatched } from './criteria';
+import { CRITERIA, Movie, answered, blankMovie, fmt, matchesSearch, ranked, total, lastWatched, networkList } from './criteria';
 import { LookupHit, MovieLookup } from './movie-lookup';
 import { MovieStore } from './movie-store';
 import { urlFor } from './routes';
@@ -275,7 +275,7 @@ export class MovieList {
   );
 
   protected readonly networks = computed(() =>
-    [...new Set(this.listed().map((m) => m.network).filter(Boolean))].sort(),
+    [...new Set(this.listed().flatMap((m) => m.networks))].sort(),
   );
 
   /** Whether any listed movie has an audio review, so its filter chip is worth showing. */
@@ -287,7 +287,7 @@ export class MovieList {
   private readonly visible = computed(() => {
     const n = this.network();
     const audio = this.audioOnly();
-    return this.listed().filter((m) => (!n || m.network === n) && (!audio || this.store.hasAudio().has(m.id)));
+    return this.listed().filter((m) => (!n || m.networks.includes(n)) && (!audio || this.store.hasAudio().has(m.id)));
   });
 
   protected pickNetwork(n: string) {
@@ -344,7 +344,7 @@ export class MovieList {
     const times = m.watched.length > 1 ? ` (${m.watched.length} times)` : '';
     // Viewers are saved with Kiki first; here it reads "Matt and Kiki".
     const watchedBy = m.viewers.length ? `Watched by: ${[...m.viewers].reverse().join(' and ')}${times}` : '';
-    return [m.network, watchedBy].filter(Boolean).join(' · ');
+    return [networkList(m), watchedBy].filter(Boolean).join(' · ');
   }
 
   /** A rated movie's own address, so its card is a real link that search engines can follow. */
@@ -418,7 +418,7 @@ export class MovieList {
       // Also calls off a search still under way, whose results would turn up after the movie was added.
       this.onQuery('');
       // The filter would hide the movie just added, which has no audio review yet.
-      if (data.network !== this.network() || this.audioOnly()) this.pickNetwork('');
+      if ((this.network() && !data.networks.includes(this.network())) || this.audioOnly()) this.pickNetwork('');
     }
   }
 }

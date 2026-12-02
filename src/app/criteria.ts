@@ -101,7 +101,8 @@ export type Scores = Record<string, number | null>;
 
 export interface MovieData {
   title: string;
-  network: string;
+  /** Every network it's on, in the order they were picked. */
+  networks: string[];
   /** Every date it was watched, as ISO dates (yyyy-mm-dd), oldest first. */
   watched: string[];
   viewers: string[];
@@ -126,7 +127,7 @@ export interface Movie extends MovieData {
 export function blankMovie(title: string): MovieData {
   return {
     title,
-    network: '',
+    networks: [],
     watched: [],
     viewers: [],
     scores: {},
@@ -152,7 +153,12 @@ export function normalize(id: string, raw: Record<string, unknown> | undefined):
   return {
     id,
     title: str(r['title']) || 'Untitled',
-    network: str(r['network']),
+    // Movies saved before more than one network could be picked have a single one.
+    networks: Array.isArray(r['networks'])
+      ? r['networks'].filter((v) => typeof v === 'string' && v)
+      : str(r['network'])
+        ? [str(r['network'])]
+        : [],
     watched: watchDates(r['watched']),
     viewers: Array.isArray(r['viewers']) ? r['viewers'].filter((v) => typeof v === 'string') : [],
     scores,
@@ -165,6 +171,11 @@ export function normalize(id: string, raw: Record<string, unknown> | undefined):
     recommend: r['recommend'] !== false,
     addedAt: str(r['addedAt']),
   };
+}
+
+/** A movie's networks read as a list: "Hallmark and Netflix". */
+export function networkList(m: Pick<MovieData, 'networks'>): string {
+  return new Intl.ListFormat('en', { type: 'conjunction' }).format(m.networks);
 }
 
 /** Lower case with accents and punctuation dropped, so "Noël's" is found by typing "noels". */
@@ -180,7 +191,7 @@ function searchable(text: string): string {
 /** True when every word typed appears in the movie's title, network, director, stars or release year. */
 export function matchesSearch(m: Movie, query: string): boolean {
   const words = searchable(query).split(' ').filter(Boolean);
-  const text = searchable([m.title, m.network, m.director, ...m.stars, m.released.slice(0, 4)].join(' '));
+  const text = searchable([m.title, ...m.networks, m.director, ...m.stars, m.released.slice(0, 4)].join(' '));
   return words.every((w) => text.includes(w));
 }
 

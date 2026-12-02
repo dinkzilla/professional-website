@@ -20,10 +20,12 @@ export const RECOMMEND_LIMITS = { name: 80, title: 120, where: 120, why: 2000 } 
   template: `
     @if (!auth.isEditor()) {
       <p class="suggest">
-        <span>Don’t see your favorite holiday romance?</span>
-        <button type="button" class="suggest-link" popovertarget="recommend-box">
-          Let Kiki know!
-        </button>
+        <span class="suggest-row">
+          <span class="suggest-ask">Don’t see your favorite holiday romance?</span>
+          <button type="button" class="suggest-link" popovertarget="recommend-box">
+            Let Kiki know!
+          </button>
+        </span>
       </p>
 
       <div

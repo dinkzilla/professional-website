@@ -3456,26 +3456,47 @@ a.podcast-app:hover .podcast-app-go {
 }
 
 /* Suggest a movie: a quiet line under the search bar, between thin rules, for visitors only. */
+/* Dashed rules flank the line on both sides. Where it won't fit on one line, the question takes the first
+   line and the rules move down to flank "Let Kiki know!" on the second. */
 .suggest {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 2px 6px;
+  container-type: inline-size;
   margin: -6px 8px 0;
   color: var(--muted);
   font-size: 0.875rem;
   text-align: center;
 }
-.suggest::before,
-.suggest::after {
+.suggest-row {
+  display: grid;
+  grid-template: 'rule-l ask link rule-r' / minmax(1.5em, 1fr) auto auto minmax(1.5em, 1fr);
+  align-items: center;
+  column-gap: 0.3em;
+}
+.suggest-row::before,
+.suggest-row::after {
   content: '';
-  flex: 1 1 24px;
-  min-width: 24px;
+  grid-area: rule-l;
+  margin-right: 0.3em;
   border-top: 1.5px dashed var(--line);
 }
+.suggest-row::after {
+  grid-area: rule-r;
+  margin: 0 0 0 0.3em;
+}
+.suggest-ask {
+  grid-area: ask;
+}
+/* The one-line width of the question, the link and the shortest rules, in this line's own ems. */
+@container (width < 29.5em) {
+  .suggest-row {
+    grid-template:
+      'ask ask ask'
+      'rule-l link rule-r' / minmax(1.5em, 1fr) auto minmax(1.5em, 1fr);
+  }
+}
 .suggest-link {
+  grid-area: link;
   padding: 2px 0;
+  white-space: nowrap;
   border: 0;
   background: none;
   color: var(--accent);
