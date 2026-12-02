@@ -25,13 +25,6 @@ import { ReviewStore } from './review-store';
 
         <div class="field" role="group" aria-labelledby="f-networks">
           <span class="label" id="f-networks">Network</span>
-          <div class="chips">
-            @for (n of networks(); track n) {
-              <button type="button" class="chip" [class.on]="d.networks.includes(n)" [attr.aria-pressed]="d.networks.includes(n)" (click)="toggleNetwork(n)">
-                {{ n }}
-              </button>
-            }
-          </div>
           <div class="date-row">
             <input
               #other
@@ -41,6 +34,13 @@ import { ReviewStore } from './review-store';
               (keydown.enter)="$event.preventDefault(); addNetwork(other)"
             />
             <button type="button" class="chip" (click)="addNetwork(other)">Add</button>
+          </div>
+          <div class="chips">
+            @for (n of networks(); track n) {
+              <button type="button" class="chip" [class.on]="d.networks.includes(n)" [attr.aria-pressed]="d.networks.includes(n)" (click)="toggleNetwork(n)">
+                {{ n }}
+              </button>
+            }
           </div>
         </div>
 
