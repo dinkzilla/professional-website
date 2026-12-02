@@ -56,18 +56,23 @@ export class MovieLookup {
     }));
   }
 
-  /** Networks (best guess from the production companies), director and the two leads. */
+  /** Networks (best guess from where it streams and who made it), director and the two leads. */
   async details(tmdbId: number): Promise<LookupDetails> {
     const empty: LookupDetails = { networks: [], director: '', stars: [] };
     try {
       const res = await fetch(
-        `${API}/movie/${tmdbId}?api_key=${encodeURIComponent(this.key())}&append_to_response=credits`,
+        `${API}/movie/${tmdbId}?api_key=${encodeURIComponent(this.key())}&append_to_response=credits,watch/providers`,
       );
       if (!res.ok) return empty;
       const body = await res.json();
-      const companies: string[] = (body.production_companies ?? []).map((c: any) => String(c.name));
+      // Where it streams in the US by subscription (e.g. "Hallmark+ Amazon Channel"), plus who made it, since
+      // a brand new movie may not be listed as streaming anywhere yet.
+      const names: string[] = [
+        ...(body['watch/providers']?.results?.US?.flatrate ?? []).map((p: any) => String(p.provider_name)),
+        ...(body.production_companies ?? []).map((c: any) => String(c.name)),
+      ];
       const networks = ['Hallmark', 'Netflix', 'Lifetime', 'Great American'].filter((known) =>
-        companies.some((n) => n.toLowerCase().includes(known.toLowerCase())),
+        names.some((n) => n.toLowerCase().includes(known.toLowerCase())),
       );
       const director = (body.credits?.crew ?? [])
         .filter((c: any) => c.job === 'Director')
