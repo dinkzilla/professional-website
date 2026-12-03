@@ -49,7 +49,7 @@ import {
 	WebGLRenderer,
 	type Intersection
 } from 'three';
-import { buildRoom, SHADOWS } from './room.ts';
+import { buildRoom, CORNER, SHADOWS } from './room.ts';
 import { rackWiring } from './wiring.ts';
 import {
 	BOARD,
@@ -59,6 +59,7 @@ import {
 	LEGS,
 	loadModels,
 	loadPrinting,
+	PINBOARD,
 	RACK_DEPTH,
 	RACK_WIDTH,
 	STANDOFF,
@@ -113,6 +114,19 @@ const OFF_CENTRE = 0.12; // in wide windows the unit sits this share of the widt
 const PANEL_MIN = 280; // px of wall needed right of the unit for the panel to go there
 const PICK_S = 0.55; // seconds for an object to come forward or go back
 const DIM = 0.65; // how much of the room's lighting is lost while an object is held
+// The window is centred on the unit's front and its visible side together: this far along the wall.
+const MIDDLE = (DEPTH * Math.sin(TURN)) / 2;
+// A finger dragged sideways slides the view along the wall with it, once it has gone this many px
+// (short of that it may be a tap). Let go, the view drifts back to where it was.
+const PAN_SLOP = 8;
+// How far it slides: until these come to the window's edge. On the left, a point on the back
+// wall just past the board; on the right, one on the wall that comes toward the viewer, this far
+// out from the corner. Nothing slides in a window that already takes them in.
+const PAN_LEFT = { x: PINBOARD.left - 0.3, z: 0 };
+const PAN_RIGHT = { x: CORNER, z: 3 };
+// The drift back takes this many seconds, and this many more from as far as the view slides.
+const DRIFT_S = 1.5;
+const DRIFT_FAR_S = 2;
 
 export type LayoutMode = 'tall' | 'side';
 
@@ -517,6 +531,9 @@ function createShelf() {
 	let top = 0; // px from the top of the window to the top of the unit
 	let mode: LayoutMode = 'tall';
 	let held: Placed | undefined;
+	let pan = 0; // px: how far the view has been slid to the right of where it rests
+	let panMin = 0; // as far as it slides either way
+	let panMax = 0;
 	const view = new Frustum(); // what the window takes in, from where the camera is
 	const through = new Matrix4();
 
@@ -565,26 +582,45 @@ function createShelf() {
 			mode,
 			unitRight: spare + unitPx + offset
 		});
+		panMax = Math.max(0, reach(PAN_LEFT, 0));
+		panMin = Math.min(0, reach(PAN_RIGHT, width));
+		pan = Math.min(panMax, Math.max(panMin, pan));
 		follow();
+	}
+
+	/**
+	 * How far the view has to slide to bring a point of the room (at any height: the camera is not
+	 * tilted) to `to` px across the window. The view slides by moving the camera sideways, which
+	 * moves what is nearer than the unit's front by more than that, and what is further by less.
+	 */
+	function reach(point: { x: number; z: number }, to: number) {
+		const distance = focal / ppu;
+		// The point in the camera's own frame, with the view at rest.
+		const c = new Vector3(point.x - MIDDLE, 0, point.z - DEPTH - STANDOFF).applyAxisAngle(Y_AXIS, -TURN);
+		const depth = Math.max(distance - c.z, 0.1);
+		const at = width / 2 - aside + (focal * (c.x + (aside + offset) / ppu)) / depth;
+		return ((to - at) * depth) / distance;
 	}
 
 	/** Put the camera where the layout says, and anything held in front of it. */
 	function follow() {
+		aim();
+		request();
+	}
+
+	function aim() {
 		const distance = focal / ppu;
 		const centre = (top - height / 2) / ppu; // world y at the window's centre
-		// The window is centred on the unit's front and its visible side together.
-		const middle = (DEPTH * Math.sin(TURN)) / 2;
 		// The camera is placed so that this point lands in the middle of the window.
 		camera.rotation.set(0, TURN, 0);
 		camera.position
-			.set((aside + offset) / ppu, -shift / ppu, -distance)
+			.set((aside + offset + pan) / ppu, -shift / ppu, -distance)
 			.applyQuaternion(camera.quaternion)
 			.negate()
-			.add(new Vector3(middle, centre, DEPTH + STANDOFF));
+			.add(new Vector3(MIDDLE, centre, DEPTH + STANDOFF));
 		camera.updateMatrixWorld();
 		view.setFromProjectionMatrix(through.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
 		for (const p of placed) hold(p);
-		request();
 	}
 
 	/**
@@ -669,6 +705,15 @@ function createShelf() {
 		let moving = false;
 		let lift = 0;
 
+		if (drift) {
+			// Slow away, and slow to rest.
+			drift.t = Math.min(1, drift.t + dt / drift.takes);
+			pan = drift.from * (1 - drift.t * drift.t * (3 - 2 * drift.t));
+			if (drift.t === 1) drift = undefined;
+			aim();
+			moving = true;
+		}
+
 		for (const p of placed) {
 			let goal = p === held ? 1 : 0;
 			// What rides on another object comes out of it once that is nearly all the way up. And
@@ -730,7 +775,11 @@ function createShelf() {
 
 	const raycaster = new Raycaster();
 	const pointer = new Vector2();
-	let down: { x: number; y: number } | undefined;
+	let down: { x: number; y: number; id: number } | undefined;
+	// A finger sliding the view: where it was, and the view was, when it began to.
+	let panning: { id: number; x: number; from: number } | undefined;
+	// The view on its way back to rest, from where it was let go, and how far through that it is.
+	let drift: { from: number; t: number; takes: number } | undefined;
 
 	/** The first thing under the pointer, whatever it is. */
 	function under(event: { clientX: number; clientY: number }): Intersection | undefined {
@@ -786,13 +835,23 @@ function createShelf() {
 	let turning: { control: Control; id: number; y: number; turned: boolean } | undefined;
 
 	function letGo() {
-		if (turning && canvas.hasPointerCapture(turning.id)) canvas.releasePointerCapture(turning.id);
-		turning = undefined;
+		for (const press of [turning, panning]) {
+			if (press && canvas.hasPointerCapture(press.id)) canvas.releasePointerCapture(press.id);
+		}
+		turning = panning = undefined;
+		// Wherever the view was slid to, it goes back from there.
+		if (pan && !drift) {
+			const far = Math.abs(pan) / Math.max(panMax, -panMin, 1);
+			drift = { from: pan, t: 0, takes: DRIFT_S + DRIFT_FAR_S * far };
+			request();
+		}
 	}
 
 	function onPointerDown(event: PointerEvent) {
 		if (event.button !== 0 || !event.isPrimary) return;
-		down = { x: event.clientX, y: event.clientY };
+		down = { x: event.clientX, y: event.clientY, id: event.pointerId };
+		// A finger on the window stops the view where it is, for as long as it stays there.
+		if (event.pointerType !== 'mouse') drift = undefined;
 		const control = controlAt(under(event));
 		if (!control?.turn) return;
 		turning = { control, id: event.pointerId, y: event.clientY, turned: false };
@@ -807,7 +866,7 @@ function createShelf() {
 
 	function onPointerUp(event: PointerEvent) {
 		const start = down;
-		const turned = turning?.turned;
+		const turned = turning?.turned || !!panning;
 		down = undefined;
 		letGo();
 		if (!start || turned) return;
@@ -849,7 +908,20 @@ function createShelf() {
 			if (turning.turned) request();
 			return;
 		}
-		if (event.pointerType !== 'mouse') return;
+		if (event.pointerType !== 'mouse') {
+			if (down?.id !== event.pointerId) return;
+			// With something held there is nothing to slide: a touch there puts it back.
+			if (!panning && !held && Math.abs(event.clientX - down.x) > PAN_SLOP) {
+				// From here, not from where the finger came down, so the view does not jump.
+				panning = { id: event.pointerId, x: event.clientX, from: pan };
+				canvas.setPointerCapture(event.pointerId);
+			}
+			if (panning) {
+				pan = Math.min(panMax, Math.max(panMin, panning.from + event.clientX - panning.x));
+				follow();
+			}
+			return;
+		}
 		const hit = under(event);
 		const item = itemAt(hit);
 		// Whatever a tap would pick up, or do something else with, leans out under the pointer.
@@ -972,6 +1044,8 @@ function createShelf() {
 			for (const works of working) works.stop();
 			canvas.remove();
 			held = hovered = undefined;
+			panning = drift = undefined;
+			pan = 0;
 			for (const p of placed) p.t = p.nudge = 0;
 		}
 	};

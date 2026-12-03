@@ -7,7 +7,8 @@ import { cassettePlacement } from './objects/cassette.ts';
 import { flierPlacements, loadFliers } from './objects/fliers.ts';
 import { khemmisPlacement } from './objects/khemmis.ts';
 import { loadGame, mothersheetPlacements } from './objects/mothersheet.ts';
-import { loadClipping, skullPlacements } from './objects/skull.ts';
+import { loadDominic } from './objects/dominic.ts';
+import { loadClipping, loadSkull, skullPlacements } from './objects/skull.ts';
 import { tvPlacement, videoModulePlacement } from './objects/video.ts';
 import { tiePlacement } from './tie.ts';
 import type { Item, Placement } from './types.ts';
@@ -15,7 +16,6 @@ import type { Item, Placement } from './types.ts';
 export * from './rack.ts';
 export type * from './types.ts';
 export { braided, screw } from './parts.ts';
-export { loadModels } from './objects/skull.ts';
 
 /**
  * Fetch what the objects are printed with: a typeface and a picture. They are drawn on canvases,
@@ -24,6 +24,15 @@ export { loadModels } from './objects/skull.ts';
  */
 export async function loadPrinting() {
 	await Promise.allSettled([loadGame(), loadClipping(), loadFliers()]);
+}
+
+/**
+ * Fetch the things that are models and not built here from primitives: the skull, and the cat on
+ * the floor of the room. This too is to be done before anything is built. One that cannot be had is
+ * left as its grey-box stand-in.
+ */
+export async function loadModels() {
+	await Promise.all([loadSkull(), loadDominic()]);
 }
 
 const placements: Placement[] = [

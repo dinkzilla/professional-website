@@ -1,6 +1,6 @@
 # Where the shows are found
 
-Last checked 2026-11-19.
+Last checked 2026-11-24.
 
 ## Without the browser
 
@@ -9,6 +9,19 @@ Last checked 2026-11-19.
   best public source. Take the image address and drop the `-819x1024` style suffix for the full
   size. Check each image: now and then it is a band photo, not a flyer.
 - **RVA Pro Wrestling**, `rvaprowrestling.com`: the home page has the next show and its poster.
+- **The venues' own calendars**, good for the two months ahead (found 2026-11-24):
+  - `thecamel.org/shows`: every show to months out. The listing image is a 2:1 crop of the
+    flyer; the show's own page usually has the whole poster as a second image (about 1500 px
+    tall) under `cdn.prod.website-files.com/663e2e821c14ce79a518aff8/`. Some are band photos.
+  - `thecanalclub.com/events`: every show, with a 900 px square image at `static.tixr.com`.
+    It is the real flyer, often with blurred bars at the sides to crop off.
+  - `thebroadberry.com`: covers the Broadberry, Richmond Music Hall and The National, but its
+    images are wide banners with the flyer small in the middle: too small to use. Take the
+    show from here and the flyer from `richmondmusichall` or `thebroadberry` on Instagram.
+  - `gallery5arts.org/calendar`: shows and genres in words, no images. Flyers are on
+    `gallery5arts` and the promoter's Instagram.
+  - No use: thenationalva.com (refuses fetches), embermusichall.com (certificate error).
+- The Auricular's column comes out on Wednesday: on a Tuesday run it is all but past.
 - Nothing useful: Songkick's Richmond metal listing (no flyers, loose genre filter), RVA
   Magazine's roundups (no per-show flyers), dmvprowrestling.com, the venues' own sites
   (fuzzycactusrva.com/calendar is stale since 2024, banditosburritolounge.com/event-calendar
@@ -43,6 +56,33 @@ Last checked 2026-11-19.
   2026-11-19 (Dec 4 at the Material Room). Its picture could not be saved: it is not an
   ordinary large image on the event's page. Work out how next time.
 
+## Promoters
+
+Found by reading the accounts tagged on venues' flyers. Check these every run: a promoter's
+grid has the heavy bills at every venue it books, pinned and weeks ahead.
+
+- Rival Booking: `rivalbooking_rva` on Instagram (`rivalbooking` does not exist). Hardcore,
+  metal and screamo bills at Banditos, Gallery 5 and The Camel; upcoming shows are pinned.
+  The best single source for heavy shows, found 2026-11-24.
+- Face First Booking: `face_first_booking`. With Rival on the Gallery 5 "Birthday Beatdown";
+  not yet looked at. Forthright Booking's logo is on Canal Club tour flyers; handle not found.
+- Punks For Presents: `punksforpresentsrva`. Holiday cover-band benefit nights each December
+  across several venues; its first post is one poster listing all of them (the user picked it
+  on 2026-11-24). The image has black bars at the sides to crop off.
+- Shopping Cart Hero Booking: `shoppingcartherobooking`. Co-presents with Rival; not yet
+  looked at.
+- LAVA Presents: `lavarva`. Tagged on a Banditos flyer; not yet looked at.
+
+## More Instagram accounts, found 2026-11-24
+
+- Gallery 5: `gallery5arts`. A flyer per show; pinned monthly calendar.
+- Ember Music Hall: `embermusichall`. First post is an "Event Schedule" list; little heavy.
+- Canal Club's tour flyers have no posts of their own: they are later slides of the "Coming
+  Up" carousel (`?img_index=6` and so on).
+- Wonderland: `wonderlandrva` is stale since 2025.
+- The Broadberry's pinned list was still November's on Nov 24: the next month's list comes
+  late. The Camel's and Fallout's weekly lists are current but cover only the week.
+
 ## Not found
 
 - **RVA Punk Shows**: no account under `rvapunkshows`, and search for "rva punk shows" and
@@ -69,3 +109,12 @@ Last checked 2026-11-19.
 - Moving the image so that only part of it fills the window, to capture a show list without its
   border, did not come out at the size worked out (2026-11-19). Capture the whole image and crop
   the saved file instead.
+- A grid shows about thirty posts in one screenshot if the page is zoomed out after loading:
+  press End twice (real key presses; scripted scrolling loads nothing), then set
+  `document.body.style.zoom=0.4` and scroll to the top of the grid. Set the zoom first and no
+  more posts load. `agent-brief.md` has the whole recipe.
+- The screenshot's coordinates are not the page's: on 2026-11-24 the window was 1992 px wide
+  to the page and 1564 to the screenshot. Have the script report the image's size multiplied
+  by 1564/innerWidth and use that as the zoom region.
+- Fanning out: on 2026-11-24 one agent of three got through and did well (thirteen flyers in
+  ten minutes); the other two were refused by the auto mode check. See SKILL.md.

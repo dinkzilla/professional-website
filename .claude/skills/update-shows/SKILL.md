@@ -33,12 +33,12 @@ pick neither.
    metal),
 3. then soonest first within each.
 
-**Reach into the future.** The list is not this week's shows. Look as far ahead as anything is
-announced, months if need be: a show in February with a flyer out now belongs on the list, and
-a good one outranks a middling one that is sooner. Scroll back through each account far enough
-to find what was announced weeks ago for dates still to come, and check ticket pages and venue
-calendars for dates further out. Aim for no more than half the list falling in the next ten
-days.
+**Cover the next two months.** The search is not this week's shows: it takes in everything
+dated from today to two months out (the user's instruction, 2026-11-24). Scroll back through
+each account far enough to find what was announced weeks ago for dates still to come, and
+check ticket pages and venue calendars. Within that window the sooner shows are still
+preferred: genre ranks first, as above, and between two shows of the same standing the sooner
+one goes higher.
 
 If there are not eighteen upcoming metal shows with flyers, fill out the list with the nearest
 thing (heavy punk, then recent metal shows just past) rather than offering fewer, and say so.
@@ -69,12 +69,47 @@ is not current.
 Other Richmond venues and promoters are welcome too. Add any that turn out to be useful to
 `sources.md`.
 
+**Promoters.** Flyers name and tag whoever booked the show ("Rival Booking presents"). When
+one turns up, find its account from the tags on the post, look through its grid, and write it
+into the Promoters list in `sources.md` there and then, not only at the end of the run (the
+user's instruction, 2026-11-24). Check every promoter on that list every run.
+
 **Instagram** is where most of these flyers are, and it needs the user's logged-in Chrome. This
 skill may take control of Chrome without asking: a standing exception, given on 2026-11-19, to
-the user's rule that the browser is always asked for, and it covers this skill only. Work in a
-new tab and close it at the end. Only read: visit the accounts in `sources.md` and the posts
+the user's rule that the browser is always asked for, and it covers this skill only. That
+includes opening new Chrome tabs, for this session and for every agent the search is fanned
+out to (the user's instruction, 2026-11-24). Work in a new tab and close it at the end. Only read: visit the accounts in `sources.md` and the posts
 they lead to, and save flyer images. No likes, follows, comments or messages, and nothing typed
 anywhere but the search box.
+
+**Fan the search out.** One tab going through every account in turn is slow, so split it (the
+user asked for this on 2026-11-24). Start all of these at once, in one message:
+
+- one agent that reads web pages, for the sources that need no browser: The Auricular's
+  column, RVA Pro Wrestling's site, and the venues' own calendars for the two months;
+- three general-purpose agents on Instagram, each with a tab of its own in the user's Chrome
+  and a share of the accounts in `sources.md` (grouped so no account is visited twice), each
+  surveying its accounts and saving the flyers worth offering into a folder of its own in the
+  scratchpad, with a `found.json` describing them.
+
+`agent-brief.md` beside this file is what each Instagram agent is told: the window, what to
+keep, the read-only rules, and how to survey a profile and save a flyer at full size. Point
+each agent at it and add only its accounts, its output folder and whatever is already known
+about those accounts. The standing exception for Chrome covers these agents, on the same
+terms: read only, each in a tab it opened itself, closed at the end. Tell every agent, in its
+task, that the user has given it permission to open Chrome tabs and to drive the tab it opens
+for this skill.
+
+That permission is the user's word; whether the calls go through is up to the permission
+settings. On 2026-11-24 the auto mode check refused two of the three agents (one at opening a
+tab, one at its first page) though this file granted the exception. If an agent reports a
+refusal, do not open a tab for it or retry on its behalf: tell the user, and do that agent's
+accounts in this session's own tab. The refusals stop once the user allows the
+`mcp__claude-in-chrome__*` tools in their settings.
+
+While they work, fetch what needs no browser yourself. When they report, look at every image
+they saved before it goes on the list, rank across all of them, and chase anything a report
+left open.
 
 ## 2. The image rule
 

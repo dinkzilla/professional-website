@@ -63,9 +63,10 @@ import { buildHarness } from './harness.ts';
 export const SHADOWS = true;
 
 const FAR = 30; // how far the walls and floor run on, out of sight
-const CORNER = 3.5; // x of the wall that comes toward the viewer; far enough to leave some wall beside the door
+export const CORNER = 3.5; // x of the wall that comes toward the viewer; far enough to leave some wall beside the door
 const DOOR = { left: 1.3, right: 2.7 };
 const DOOR_OPEN = (100 * Math.PI) / 180; // swung inward, hinged on the left
+const MAT = { top: 0.018 }; // the top of the door mat's pile, above the floor
 // Along z, and above the floor. It runs on toward the viewer well past the edge of any screen.
 const WINDOW = { near: 5.2, far: 0.3, sill: 1.3, top: 2.6 };
 const SHORE = -2.6; // z where the yard ends and the lake begins
@@ -470,12 +471,12 @@ export function buildRoom(rackHeight: number) {
 
 	// A backless bench for putting shoes on used to stand here, under the window, with a coiled
 	// climbing rope slung over its door end and a second cat, Dominic, asleep on it. The bench is
-	// gone, and the rope and the cat are put away for now: they are still made as they lay on it, so
-	// its measures are kept for them. (A motorcycle helmet lay on the floor under it; that is gone too.)
-	const SHOWN = { rope: false, cat: false };
+	// gone. The rope is put away for now: it is still made as it lay on the bench, so the bench's
+	// measures are kept for it. The cat sleeps on the floor in the sun now (see below). (A motorcycle helmet lay
+	// on the floor under the bench; that is gone too.)
+	const SHOWN = { rope: false };
 	const BENCH = { from: 0.5, d: 0.6, seat: 0.8, pad: 0.12, gap: 0.02 };
 	const benchFront = CORNER - BENCH.gap - BENCH.d;
-	const benchX = benchFront + BENCH.d / 2;
 	const benchTop = BENCH.seat + BENCH.pad;
 	const ROPE = { z: BENCH.from + 0.3, r: 0.02 };
 
@@ -507,17 +508,6 @@ export function buildRoom(rackHeight: number) {
 		wraps.rotation.y = Math.PI / 2;
 		wraps.scale.set(1, 0.3, 3.2);
 		add(wraps, benchFront + 0.22, benchTop + 0.04, ROPE.z);
-	}
-
-	// Dominic (see objects/dominic.ts): turned so that his belly faces the room, and mirrored end
-	// for end so that his head is toward the rope.
-	if (SHOWN.cat) {
-		const cat = dominic();
-		// Built oversize; this brings his head to a little more than the size of the other cat's.
-		cat.scale.set(-0.65, 0.65, 0.65);
-		cat.position.set(benchX + 0.04, benchTop, ROPE.z + 0.58);
-		cat.rotation.y = -Math.PI / 2 + 0.2;
-		group.add(cat);
 	}
 
 	// Two fly rods hung level on the side wall under the window, one right below the other, their
@@ -602,6 +592,19 @@ export function buildRoom(rackHeight: number) {
 	coats.group.add(rope, harness);
 	coats.group.position.set(CORNER - RACK.out, 0, RACK.out);
 	group.add(coats.group);
+
+	// Dominic the cat (see objects/dominic.ts), asleep face down on the boards in the sun that comes
+	// in at the door: in the middle of its ray across, and well down it toward the viewer, past the
+	// mat and clear of the rack's legs. He lies across the corner, rump toward the viewer, turned by as much
+	// as it takes for the room to see him from between where the two best photos of him were
+	// taken: a little round toward his tail from square to his left side. (The room looks at him
+	// from its left, so lying along the wall he would be seen from his head's end.)
+	const CAT = { x: 2.87, z: 1.25, yaw: -0.78, scale: 1.65 }; // he is modelled in metres, at about his own size: this is the size he looks right at in the room, by eye
+	const cat = dominic();
+	cat.scale.setScalar(CAT.scale);
+	cat.rotation.y = CAT.yaw;
+	cat.position.set(CAT.x, 0, CAT.z);
+	group.add(cat);
 
 	// Daylight from the window, falling on the rods and the corner. It dims with the room.
 	const DAYLIGHT = 2.2;
@@ -893,14 +896,15 @@ export function buildRoom(rackHeight: number) {
 			o.receiveShadow = true;
 			// Not the floor, which there is nothing behind, nor anything seen through. The walls do, though
 			// only the sun's shadow: they face the lamp, and a shadow is drawn from the faces turned away.
-			o.castShadow = o.material !== boards && !o.material.transparent && o.material.side !== BackSide;
+			// Nor what says it casts none (the cat's coat, which is drawn many times over his skin).
+			o.castShadow = o.material !== boards && !o.material.transparent && o.material.side !== BackSide && !o.userData.shadowless;
 		});
 	}
 
 	return {
 		group,
-		/** What in the room moves by itself, for the scene to run with the rest: what the air stirs of the rope and of the harness. */
-		works: [rope.userData.works, harness.userData.works].filter(Boolean) as Works[],
+		/** What in the room moves by itself, for the scene to run with the rest: what the air stirs of the rope and of the harness, and the cat's breathing. */
+		works: [rope.userData.works, harness.userData.works, cat.userData.works].filter(Boolean) as Works[],
 		/** The board the fliers are on: a press on it takes one of them down. */
 		board,
 		/** Where the tv's lead leaves its plug in the power strip, from the floor (see wiring.ts). */
@@ -995,7 +999,7 @@ function cinderBlocks() {
 function doormat(width: number, depth: number) {
 	const LIP = 0.02; // how far the backing shows beyond the pile
 	const BACKING = 0.005; // how thick the backing is
-	const TOP = 0.018; // the top of the pile, above the floor
+	const TOP = MAT.top;
 	const ROLL = 0.005; // how far the pile's edge is rolled over
 	const SUNK = 0.002; // how far into the backing the pile's slab starts
 	const group = new Group();

@@ -33,10 +33,10 @@ import type { Placement, Link, Works } from '../types.ts';
 let skullModel: { geometry: BufferGeometry; bone: MeshStandardMaterial } | undefined;
 
 /**
- * Fetch the objects that are scanned models and not built here from primitives, which is to be
- * done before any object is built. One that cannot be had is left as its grey-box stand-in.
+ * Fetch the scanned skull, which is to be done before any object is built. If it cannot be had,
+ * the skull is left as its grey-box stand-in.
  */
-export async function loadModels() {
+export async function loadSkull() {
 	const textures = new TextureLoader();
 	// Laid out for the model's own texture coordinates, which run the other way up from three's.
 	const texture = async (url: string) => {
