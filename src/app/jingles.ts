@@ -17,19 +17,12 @@ export interface Jingles {
 /** How long they are, once they've been loaded. */
 export const jingleLengths = signal<JingleLengths | null>(null);
 
-let context: AudioContext | undefined;
 let loading: Promise<Jingles> | undefined;
 let loaded: Jingles | null = null;
 
 /** The jingles, if they've been loaded already; null until then. */
 export function readyJingles(): Jingles | null {
   return loaded;
-}
-
-/** The one audio context for the page, made when first needed. */
-export function audioContext(): AudioContext {
-  context ??= new AudioContext();
-  return context;
 }
 
 /**
@@ -39,17 +32,28 @@ export function audioContext(): AudioContext {
  */
 const PREVIEW_JINGLE_DB = -10;
 
-let output: GainNode | undefined;
+/** Somewhere for the jingles to play into for a preview: turned down to sit level with the recording. */
+export interface JingleOutput {
+  context: AudioContext;
+  node: GainNode;
+}
 
-/** Where the jingles play into for previews: turned down to sit level with the recording. */
-export function jingleOutput(): AudioNode {
-  if (!output) {
-    const context = audioContext();
-    output = context.createGain();
-    output.gain.value = 10 ** (PREVIEW_JINGLE_DB / 20);
-    output.connect(context.destination);
+/**
+ * Opens a new output for the jingles, or null if the browser won't. Call it in answer to a tap, each
+ * time playing starts, and close its context when playing stops. A phone is surest to start one made
+ * in answer to a tap; one made as the page loads and kept for every play didn't always start on an iPhone.
+ */
+export function openJingleOutput(): JingleOutput | null {
+  try {
+    const context = new AudioContext();
+    void context.resume().catch(() => {});
+    const node = context.createGain();
+    node.gain.value = 10 ** (PREVIEW_JINGLE_DB / 20);
+    node.connect(context.destination);
+    return { context, node };
+  } catch {
+    return null;
   }
-  return output;
 }
 
 /** Fetches and decodes the jingles, once. A failure lets a later call try again. */
@@ -58,7 +62,8 @@ export function loadJingles(): Promise<Jingles> {
     const decode = async (file: string) => {
       const response = await fetch(new URL(`jingles/${file}`, document.baseURI));
       if (!response.ok) throw new Error(`Couldn’t load ${file}`);
-      return audioContext().decodeAudioData(await response.arrayBuffer());
+      // Decoded apart from any output, as each time they're played has an output of its own.
+      return new OfflineAudioContext(2, 1, 48000).decodeAudioData(await response.arrayBuffer());
     };
     const [intro, outro] = await Promise.all([decode(JINGLE_FILES.intro), decode(JINGLE_FILES.outro)]);
     loaded = { intro, outro };

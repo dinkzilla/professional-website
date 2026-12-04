@@ -1,11 +1,17 @@
 let stopped = 0;
+let opened = 0;
+let closed = 0;
 const started: { name: number; when: number; offset: number | undefined }[] = [];
 const context = {
   currentTime: 0,
   state: 'running',
   destination: {},
   resume: () => Promise.resolve(),
-  createGain: () => ({ gain: { value: 1 }, connect: () => {} }),
+  close: () => {
+    closed++;
+    return Promise.resolve();
+  },
+  createGain: () => ({ gain: { value: 1 }, connect: () => {}, disconnect: () => {} }),
   createBufferSource() {
     const node = {
       buffer: null as { duration: number } | null,
@@ -19,6 +25,11 @@ const context = {
 };
 
 (globalThis as any).AudioContext = function () {
+  opened++;
+  return context;
+};
+// The jingles are decoded apart from any output.
+(globalThis as any).OfflineAudioContext = function () {
   return context;
 };
 (context as any).decodeAudioData = (data: ArrayBuffer) => Promise.resolve({ duration: data.byteLength });
@@ -51,6 +62,8 @@ describe('MixPlayer', () => {
   beforeEach(() => {
     started.length = 0;
     stopped = 0;
+    opened = 0;
+    closed = 0;
     context.currentTime = 0;
   });
 
@@ -102,6 +115,57 @@ describe('MixPlayer', () => {
     await flush();
     expect(mix.waiting).toBe(true);
     expect(started.length).toBe(1);
+    mix.destroy();
+  });
+
+  it('opens an output for the jingles each time it plays, and closes it when it stops', async () => {
+    const audio = new FakeAudio();
+    const mix = new MixPlayer(audio as unknown as HTMLAudioElement);
+    mix.spans = [{ start: 0, end: 60 }];
+    mix.length = 60;
+    mix.marks = { introEnd: 20 };
+    mix.prepare();
+    await flush();
+    expect(opened).toBe(0);
+    await mix.play();
+    expect(opened).toBe(1);
+    mix.pause();
+    expect(closed).toBe(1);
+    await mix.play();
+    expect(opened).toBe(2);
+    mix.destroy();
+    expect(closed).toBe(2);
+  });
+
+  it('opens no output for a recording without jingles', async () => {
+    const audio = new FakeAudio();
+    const mix = new MixPlayer(audio as unknown as HTMLAudioElement);
+    mix.spans = [{ start: 0, end: 60 }];
+    mix.length = 60;
+    await mix.play();
+    expect(opened).toBe(0);
+    expect(audio.paused).toBe(false);
+    mix.destroy();
+  });
+
+  it('plays the recording without the jingles when their output never starts', async () => {
+    const audio = new FakeAudio();
+    const mix = new MixPlayer(audio as unknown as HTMLAudioElement);
+    mix.spans = [{ start: 0, end: 60 }];
+    mix.length = 60;
+    mix.marks = { introEnd: 3 };
+    mix.prepare();
+    await flush();
+    await mix.play();
+    await flush();
+    expect(mix.waiting).toBe(true);
+    // The output's clock stays where it is.
+    await new Promise((r) => setTimeout(r, 2200));
+    expect(mix.waiting).toBe(false);
+    expect(mix.playing).toBe(true);
+    expect(audio.paused).toBe(false);
+    expect(mix.plan().lead).toBe(0);
+    expect(closed).toBe(1);
     mix.destroy();
   });
 

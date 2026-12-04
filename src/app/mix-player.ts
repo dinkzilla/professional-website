@@ -1,5 +1,5 @@
 import { Marks, MixPlan, Span, editedLength, mixPlan, spotsOf, toEdited } from './audio-edit';
-import { JingleName, Jingles, audioContext, audioSession, jingleOutput, loadJingles, readyJingles } from './jingles';
+import { JingleName, JingleOutput, Jingles, audioSession, loadJingles, openJingleOutput, readyJingles } from './jingles';
 import { SkipPlayer } from './skip-player';
 
 /** A jingle is started this far ahead of when it's due, on the audio clock, which is exact. */
@@ -10,6 +10,8 @@ const LOOKAHEAD = 0.5;
  * left alone, as moving the music is what sounds choppy; the recording carries on that little behind it.
  */
 const JUMP = 0.4;
+/** An output whose clock hasn't moved for this long isn't going to sound, so the jingles are left out. */
+const STALL = 1.5;
 const NAMES: JingleName[] = ['intro', 'outro'];
 
 interface Sounding {
@@ -22,7 +24,8 @@ interface Sounding {
  * Plays a recording as it will be published: edited, by a SkipPlayer, with the intro and outro laid
  * over it at Kiki's marks through Web Audio. Its clock is the finished mix's, so it carries on through
  * the silence before the recording, when the intro needs it, and through an outro that runs past the end.
- * Without marks it's just the SkipPlayer.
+ * Without marks it's just the SkipPlayer. Each time it plays, the jingles get an output of their own,
+ * opened in answer to the tap; if that never starts, the recording plays without them.
  */
 export class MixPlayer {
   private readonly skip: SkipPlayer;
@@ -49,6 +52,12 @@ export class MixPlayer {
   /** How far behind the jingle that's sounding the recording is running. */
   private skew = 0;
   private readonly sounding = new Map<JingleName, Sounding>();
+  /** Where the jingles play into, while playing. */
+  private out: JingleOutput | null = null;
+  /** Set when the jingles can't be heard this time, so it plays as if there were none. */
+  private mute = false;
+  /** The output's clock when it was last seen to move, and how long it's stood still since. */
+  private pulse = { context: 0, wall: 0, stalled: 0 };
   private frame = 0;
   private ticker: ReturnType<typeof setInterval> | undefined;
 
@@ -99,7 +108,7 @@ export class MixPlayer {
   }
 
   private get jingles(): Jingles | null {
-    return readyJingles();
+    return this.mute ? null : readyJingles();
   }
 
   private wantsJingles(): boolean {
@@ -108,7 +117,59 @@ export class MixPlayer {
 
   /** Loads the jingles, so they're ready when wanted. */
   prepare() {
-    if (!this.jingles) loadJingles().catch(() => {});
+    if (!readyJingles()) loadJingles().catch(() => {});
+  }
+
+  /** Opens the jingles' output. Without one, it plays without them. */
+  private open(): JingleOutput | null {
+    this.out = openJingleOutput();
+    if (!this.out) this.mute = true;
+    this.pulse = { context: this.out?.context.currentTime ?? 0, wall: performance.now() / 1000, stalled: 0 };
+    return this.out;
+  }
+
+  private close() {
+    const out = this.out;
+    if (!out) return;
+    this.out = null;
+    out.node.disconnect();
+    void out.context.close().catch(() => {});
+  }
+
+  /** The jingles' clock, which only matters while they have an output. */
+  private clock(): number {
+    return this.out?.context.currentTime ?? 0;
+  }
+
+  /**
+   * Gives up on the jingles, for this time, if their output's clock has stopped: nothing would be heard,
+   * and the lead-in would never end. True if that was the end of playing, during an outro past the recording.
+   */
+  private watch(): boolean {
+    const out = this.out;
+    if (!out) return false;
+    const wall = performance.now() / 1000;
+    const gap = wall - this.pulse.wall;
+    this.pulse.wall = wall;
+    const t = out.context.currentTime;
+    if (t !== this.pulse.context) {
+      this.pulse.context = t;
+      this.pulse.stalled = 0;
+      return false;
+    }
+    if (typeof document !== 'undefined' && document.hidden) return false;
+    // A long gap is the page having been asleep, which says nothing about the output.
+    this.pulse.stalled += Math.min(gap, 0.25);
+    if (this.pulse.stalled < STALL) return false;
+    this.mute = true;
+    for (const name of NAMES) this.silence(name);
+    this.skew = 0;
+    this.close();
+    if (this.phase === 'before') this.startRecording();
+    if (this.phase !== 'after') return false;
+    this.halt();
+    this.onFinish();
+    return true;
   }
 
   private still() {
@@ -135,7 +196,7 @@ export class MixPlayer {
   time(): number {
     if (this.phase === 'loading') return 0;
     if (this.phase === 'before' || this.phase === 'after') {
-      const t = this.clockAt.mix + (audioContext().currentTime - this.clockAt.context);
+      const t = this.clockAt.mix + (this.clock() - this.clockAt.context);
       const p = this.plan();
       return Math.min(t, this.phase === 'before' ? p.lead : p.length + this.skew);
     }
@@ -147,13 +208,15 @@ export class MixPlayer {
    * the intro, which may come first. Call it in answer to a tap, so the phone lets it sound.
    */
   play(): Promise<void> {
-    void audioContext()
-      .resume()
-      .catch(() => {});
-    if (this.wantsJingles()) audioSession('playback');
+    this.mute = false;
+    if (this.wantsJingles()) {
+      // Before the output is opened, so that it starts out as playback.
+      audioSession('playback');
+      if (!this.out) this.open();
+    }
     this.still();
     this.skew = 0;
-    if (this.wantsJingles() && !this.jingles) {
+    if (this.wantsJingles() && !this.mute && !readyJingles()) {
       // Starting without them would mean starting them part way through once they came.
       this.phase = 'loading';
       const from = this.audio.currentTime;
@@ -177,7 +240,7 @@ export class MixPlayer {
     this.loop();
     if (p.lead > 0 && this.edited(this.audio.currentTime) < 0.01) {
       this.phase = 'before';
-      this.clockAt = { context: audioContext().currentTime, mix: 0 };
+      this.clockAt = { context: this.clock(), mix: 0 };
       this.unlock(this.audio.currentTime);
       this.onState(true);
       this.sync();
@@ -245,7 +308,7 @@ export class MixPlayer {
     if (atEnd && p.length > end + 0.02) {
       // The outro carries on after the recording.
       this.phase = 'after';
-      this.clockAt = { context: audioContext().currentTime, mix: end + this.skew };
+      this.clockAt = { context: this.clock(), mix: end + this.skew };
       this.sync();
       return;
     }
@@ -257,6 +320,7 @@ export class MixPlayer {
     cancelAnimationFrame(this.frame);
     clearInterval(this.ticker);
     for (const name of NAMES) this.silence(name);
+    this.close();
     if (this.phase === 'idle') return;
     this.phase = 'idle';
     this.rolling = false;
@@ -279,6 +343,7 @@ export class MixPlayer {
 
   private tick() {
     if (this.phase === 'idle') return;
+    if (this.watch()) return;
     if (this.phase === 'before' && this.time() >= this.plan().lead) this.startRecording();
     if (this.phase === 'after' && this.time() >= this.plan().length + this.skew) {
       this.halt();
@@ -292,7 +357,6 @@ export class MixPlayer {
   /** Starts and stops each jingle as the mix's clock comes to it, and moves one only if the recording jumped. */
   private sync() {
     if (this.phase === 'idle' || this.skip.suspended || !this.jingles) return;
-    const context = audioContext();
     const p = this.plan();
     const at = (name: JingleName) => (name === 'intro' ? p.introAt : p.outroAt);
     if (this.phase === 'main') {
@@ -306,7 +370,7 @@ export class MixPlayer {
       const base = p.lead + this.edited(a.currentTime);
       const name = NAMES.find((n) => this.sounding.has(n) && at(n) != null);
       if (name) {
-        const into = context.currentTime - this.sounding.get(name)!.zero;
+        const into = this.clock() - this.sounding.get(name)!.zero;
         const off = into - (base + this.skew - at(name)!);
         if (Math.abs(off) > JUMP) {
           for (const n of NAMES) this.silence(n);
@@ -328,9 +392,13 @@ export class MixPlayer {
         continue;
       }
       if (this.sounding.has(name)) continue;
+      // A mark put in while it's playing has no output yet.
+      const out = this.out ?? this.open();
+      if (!out) return;
+      const context = out.context;
       const node = context.createBufferSource();
       node.buffer = buffer;
-      node.connect(jingleOutput());
+      node.connect(out.node);
       const zero = context.currentTime - into;
       if (into < 0) node.start(zero);
       else node.start(context.currentTime, into);
