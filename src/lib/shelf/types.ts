@@ -57,6 +57,11 @@ export interface Placement {
 	 * else with it.
 	 */
 	link?: boolean;
+	/**
+	 * Too small in the window for a finger: one that comes down just beside it has it, even where
+	 * that is on something else that could be picked up.
+	 */
+	small?: boolean;
 	/** How far it comes forward under the pointer, where that is not as far as most things do. */
 	out?: number;
 	/**
@@ -101,6 +106,8 @@ export interface Control {
 	 * press that turns it is not a tap, and a finger that starts on it does not scroll the page.
 	 */
 	turn?: (by: 1 | -1) => void;
+	/** Too small in the window for a finger: one that comes down just beside it has it. */
+	small?: boolean;
 }
 
 /**

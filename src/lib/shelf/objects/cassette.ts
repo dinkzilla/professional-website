@@ -195,7 +195,7 @@ function cassettePlayer() {
 			spring.since = 0;
 			does();
 		};
-		for (const part of [well, ...cap.children]) part.userData.control = { tap };
+		for (const part of [well, ...cap.children]) part.userData.control = { tap, small: true };
 	};
 	const column = (i: number) => from + KEY.w / 2 + i * (KEY.w + GAP);
 	const does: Key[] = ['back', 'play', 'pause', 'next'];

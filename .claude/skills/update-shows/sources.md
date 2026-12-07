@@ -1,6 +1,6 @@
 # Where the shows are found
 
-Last checked 2026-11-24.
+Last checked 2026-12-07.
 
 ## Without the browser
 
@@ -27,6 +27,23 @@ Last checked 2026-11-24.
   (fuzzycactusrva.com/calendar is stale since 2024, banditosburritolounge.com/event-calendar
   reads as empty, Cobra Cabana and J&R's have no working site). Web search finds none of these
   venues' shows.
+
+- Found 2026-12-07:
+  - `rva.lol`: one static page listing Richmond shows months ahead, with venue, price and
+    ticket links, no images. `theauricular.com/events` embeds the same listing. The best way
+    to find what is on; follow its ticket links for the flyers.
+  - Banditos and The Camel sell through `app.opendate.io/e/...`: the whole poster is in the
+    page body at `app.opendate.io/image_page_details/<hash>/download.jpg`, to 1500 px tall.
+  - Cobra Cabana sells through Eventbrite: the original is at
+    `cdn.evbuc.com/images/<id>/<id>/1/original.<stamp>`, from the og:image address.
+  - Fallout sells through `sickening.events/e/...`: the og:image is the full poster; drop
+    `q_auto,f_auto/` from the Cloudinary address for full size.
+  - `gallery5arts.org/calendar` now has an image per event, often the flyer; add
+    `?format=2500w`. It can be an upscaled, soft copy: compare with Instagram.
+  - `rvaprowrestling.com` answers curl's default user agent but returns 520 to a browser one.
+    Strip the `-768x987` suffix from the poster for the original.
+  - `sundaysoundtracks.com` is a stale blog with no flyers. Use `j_rs_music_world`.
+  - Canal Club's 900 px squares are a 4:5 flyer between blurred bars: crop 10% off each side.
 
 ## Instagram accounts
 
@@ -72,6 +89,10 @@ grid has the heavy bills at every venue it books, pinned and weeks ahead.
 - Shopping Cart Hero Booking: `shoppingcartherobooking`. Co-presents with Rival; not yet
   looked at.
 - LAVA Presents: `lavarva`. Tagged on a Banditos flyer; not yet looked at.
+- Strange World Booking: `strangeworldbooking`. Hardcore at The Camel (found 2026-12-07);
+  not yet looked at.
+- Essential Live Music Group (ELM): logo on Cobra Cabana and Fallout flyers; handle not
+  found. Acute Noise Gig: a noise-punk series at The Camel; handle not found.
 
 ## More Instagram accounts, found 2026-11-24
 
@@ -116,5 +137,24 @@ grid has the heavy bills at every venue it books, pinned and weeks ahead.
 - The screenshot's coordinates are not the page's: on 2026-11-24 the window was 1992 px wide
   to the page and 1564 to the screenshot. Have the script report the image's size multiplied
   by 1564/innerWidth and use that as the zoom region.
+- **Do not fan Instagram out.** On 2026-12-07 three agents opened Instagram at once and
+  every one met "We locked your account to protect you from a possible hack"; the user had
+  to recover the account. One tab, one account at a time, from the main session, then
+  worked without trouble (seven profiles, about ten posts). SKILL.md and agent-brief.md
+  still describe the three-agent fan-out: ask the user before using it again.
+- A batch stops when the tab hops from instagram.com to the image host. So: one batch to
+  open the post and send it to the image, a second to fit the image and zoom. Regions are
+  627x784 for a 4:5 image and 784x784 for a square (window 1992 wide); check the size the
+  script reports and retake if it differs. Never pass `scale` with `save_to_disk`.
+- On a carousel, open `?img_index=1` and pick the leftmost large image that is on screen:
+  sorting by top alone picked a later slide (2026-12-07).
+- 2026-12-07: `richmondmusichall`'s pinned post was the Broadberry group's current
+  two-month list (posted late November); `thecamelrva`'s monthly list was pinned and
+  current; `thecobracabanarva`'s pinned list dated from October and had mostly passed;
+  `thecanalclub` had a "Just Announced" list. Not visited that day: `gallery5arts`,
+  `falloutrva`, `odinsunderground`, `fuzzycactusrva`, `theapothrva`, `embermusichall`,
+  `thebroadberry`, the promoters other than Rival, and the handle searches.
+- Freakscene had no Richmond events on 2026-12-07. Its event flyer is an ordinary `<img>`
+  (about 1170 px) linked to `/attachments/<name>.<id>/`; enlarge it in place and zoom.
 - Fanning out: on 2026-11-24 one agent of three got through and did well (thirteen flyers in
   ten minutes); the other two were refused by the auto mode check. See SKILL.md.

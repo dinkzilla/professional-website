@@ -683,8 +683,12 @@ export function buildRoom(rackHeight: number) {
 	ground(-300, 400, SHORE, HORIZON, -0.25, water);
 	ground(-FAR, 60, FAR, SHORE, -0.03, grass);
 
-	// The far side of the lake: a low wooded shore with hills behind it.
-	box(800, 2.5, 1, shore, 0, 1, HORIZON + 6);
+	// The far side of the lake: a low wooded shore with hills behind it. All of it, and the dome
+	// house on it, is in a group of its own that is slid along the shore as the camera moves (see
+	// outlook, below).
+	const far = new Group();
+	group.add(far);
+	far.add(box(800, 2.5, 1, shore, 0, 1, HORIZON + 6));
 	for (const [x, w, h] of [
 		[-10, 60, 9],
 		[70, 45, 6],
@@ -692,6 +696,7 @@ export function buildRoom(rackHeight: number) {
 	]) {
 		const mound = add(new Mesh(new SphereGeometry(1, 24, 12), hill), x, 0, HORIZON + 3);
 		mound.scale.set(w, h, 2);
+		far.add(mound);
 	}
 
 	// On the far shore, a geodesic dome house with a dock of its own. Its lower half is under the
@@ -709,7 +714,7 @@ export function buildRoom(rackHeight: number) {
 	facets.setAttribute('color', new Float32BufferAttribute(shades, 3));
 	const shell = flat(0xe9e1cf);
 	shell.vertexColors = true;
-	add(new Mesh(facets, shell), DOME.x, -0.1, DOME.z);
+	far.add(add(new Mesh(facets, shell), DOME.x, -0.1, DOME.z));
 	const farDock = new Group();
 	farDock.position.set(DOME.x - 2.5, 0, DOME.z + DOME.r);
 	farDock.rotation.y = -0.5;
@@ -726,7 +731,19 @@ export function buildRoom(rackHeight: number) {
 		post.position.set(-along, 0.2, 0.6);
 		farDock.add(post);
 	}
-	group.add(farDock);
+	far.add(farDock);
+	// The far shore is some twenty times as far beyond the doorway as the camera is in front of
+	// it, so from a camera anywhere but where the outdoors was placed for, the dome house would be
+	// behind the jamb. Instead it keeps to the line of sight through the doorway: it is slid along
+	// the shore to stay where it was seen from VIEWPOINT. And when the view is slid along the wall,
+	// which does not move the camera, it is moved a little as if that had: a small share of what
+	// it would have moved across the doorway, and never more than DRIFT.
+	const VIEWPOINT = { x: -1.9, z: 7 }; // where the outdoors was placed for (see the top of the file)
+	const SIGHT = 2.34; // x in the doorway that the middle of the dome and its dock is seen through from there
+	const PARALLAX = 0.03; // the share of its true movement across the doorway that it keeps
+	const DRIFT = 0.9; // as far as that takes it either way: less than it has to spare in the doorway
+	/** Where along the far shore is seen through that point of the doorway, from here. */
+	const sighted = (x: number, z: number) => x + ((SIGHT - x) * (Math.max(z, 1) - DOME.z)) / Math.max(z, 1);
 
 	// The dock, running out from the yard, turned a little toward the line of sight through the
 	// door so that it reads as going out into the lake and not along the shore.
@@ -893,6 +910,16 @@ export function buildRoom(rackHeight: number) {
 		tvPlug: power.tv,
 		/** How far the board was moved up from where PINBOARD has it, and so what is pinned to it. */
 		lift,
+		/**
+		 * Keep the far shore, and the dome house on it, in the doorway as seen from here (the camera's
+		 * place in the room), with the view slid this far to the right along the wall.
+		 */
+		outlook(eye: { x: number; z: number }, slid = 0) {
+			const moved = sighted(eye.x, eye.z) - sighted(VIEWPOINT.x, VIEWPOINT.z);
+			// What a camera gone that far to the left would have seen it move across the doorway.
+			const across = (slid * -DOME.z) / VIEWPOINT.z;
+			far.position.x = moved - DRIFT * Math.tanh((PARALLAX * across) / DRIFT);
+		},
 		/** Darken the daylight outside by this share, as the room's lights are when something is held. */
 		dim(share: number) {
 			for (const { material, colour } of outdoors) material.color.copy(colour).multiplyScalar(1 - share);

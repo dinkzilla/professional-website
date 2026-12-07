@@ -297,7 +297,10 @@ const player: {
 const cases: Case[] = [];
 
 // A case opens as far as stands its lid square to it, and a little past: the cassette, which is held
-// in the lid, comes up with it, out of the tray.
+// in the lid, comes up with it, out of the tray. The lid turns on a pin at each end of the tray,
+// level with the top of its bottom and this far in from the outside of the spine, so that the open
+// lid stands in the end of the tray, and does not come away from it.
+const HINGE = 0.0045 * METRE * SIZE;
 const LID_OPEN = 1.65; // radians
 const DOOR_OPEN = 0.45;
 
@@ -571,9 +574,10 @@ export const deckWorks: Works = {
  * A cassette's case, with its cassette in it, lying on its back with its spine to the front, as a
  * book would with its title the right way up: the top of its cover is to the left. Its card has
  * the tape's picture on its cover, and its name, or its own picture of it, on the spine. It opens
- * as a real one does: the lid is the top and the spine, hinged along the bottom of the spine, and
- * the cassette is held in the lid, under the cover, so that opening the case stands the cassette
- * up out of the tray, to be slid out past the lid's free edge.
+ * as a real one does: the lid is the top and the spine, with a lip under the cassette's edge, and
+ * turns on a pin through each end of the tray, a little in from the spine. The cassette is held in
+ * the lid, under the cover, so that opening the case stands the cassette up out of the tray, to be
+ * slid out past the lid's free edge.
  */
 function tape(index: number, title: string, card: Card) {
 	return () => {
@@ -637,17 +641,21 @@ function tape(index: number, title: string, card: Card) {
 		};
 		// The tray: the bottom, the back, and the two ends, and two toothed spindles standing up from
 		// the bottom into the cassette's hubs, moulded thicker than the walls, so that they show
-		// more. The bottom stops short of the hinge where the lid's lip is (see below), but for a
-		// strip at each end under the end walls.
-		// The lip, as deep as WRAP, and cut away at 45° at each end, so its free edge is shorter
-		// than the spine by WRAP at each end. `edge` is its outline, from one end wall to the other,
-		// as (across, from the spine) pairs.
+		// more. The bottom is cut away at the hinge where the lid's lip is (see below), and the lip
+		// is the piece that was cut out of it.
+		// The lip is as deep as WRAP. It is as long as the inside of the case as far in as STRAIGHT,
+		// which is past the hinge: that much of it goes down through the bottom when the lid is
+		// opened. From there it is cut away at 45° at each end. `edge` is its outline, from one end
+		// wall to the other, as (across, from the spine) pairs.
 		const WRAP = 0.2 * CASSETTE.short;
+		const STRAIGHT = HINGE + 0.0005 * METRE * SIZE;
 		const inner = L / 2 - E;
 		const edge = [
 			[-inner, 0],
-			[-inner + WRAP, WRAP],
-			[inner - WRAP, WRAP],
+			[-inner, STRAIGHT],
+			[-inner + WRAP - STRAIGHT, WRAP],
+			[inner - WRAP + STRAIGHT, WRAP],
+			[inner, STRAIGHT],
 			[inner, 0]
 		] as const;
 		// Both are drawn from above, with a shape's y as the case's z, and stood E thick, top at E.
@@ -657,9 +665,16 @@ function tape(index: number, title: string, card: Card) {
 			return plastic(plate);
 		};
 		const near = S / 2 - E; // the inside of the spine, closed
-		const floor = new Shape().moveTo(-L / 2, -S / 2).lineTo(L / 2, -S / 2).lineTo(L / 2, near).lineTo(inner, near);
+		// At the hinge, each end of the case is two layers. The inner one is the tray's: its end wall
+		// goes on, half as thick, to the spine, as an ear, which the pin is through. The outer one is
+		// the lid's: a cheek that closes the end of it, over the ear (see below). So the tray's own
+		// end walls, and the bottom under them, stop short of the cheeks, as far from the spine as the
+		// lip is deep.
+		const ear = inner + E / 2; // where the two layers meet
+		const short = near - WRAP - 0.0005; // where the tray's end walls stop
+		const floor = new Shape().moveTo(-L / 2, -S / 2).lineTo(L / 2, -S / 2).lineTo(L / 2, short).lineTo(ear, short).lineTo(ear, near);
 		for (const [x, u] of [...edge].reverse()) floor.lineTo(x, near - u);
-		floor.lineTo(-inner, near).lineTo(-L / 2, near).closePath();
+		floor.lineTo(-ear, near).lineTo(-ear, short).lineTo(-L / 2, short).closePath();
 		g.add(flat(floor, 0));
 		g.add(plastic(box(L, T - 2 * E, E, clear, 0, E, -S / 2 + E / 2)));
 		// Each fills its hub's hole, teeth and all, and stands half way up into the cassette.
@@ -682,30 +697,53 @@ function tape(index: number, title: string, card: Card) {
 			spindle.traverse((o) => (o.castShadow = false));
 			g.add(spindle);
 		}
-		for (const side of [-1, 1]) g.add(plastic(box(E, T - 2 * E, S - 2 * E, clear, side * (L / 2 - E / 2), E, 0)));
+		const pivot = { y: E, z: S / 2 - HINGE };
+		for (const side of [-1, 1]) {
+			const long = short + S / 2 - E;
+			g.add(plastic(box(E, T - 2 * E, long, clear, side * (L / 2 - E / 2), E, short - long / 2)));
+			g.add(plastic(box(E / 2, T - 2 * E, near - short, clear, side * (inner + E / 4), E, (near + short) / 2)));
+			// The pin, through the ear and the lid's cheek: moulded thick, so it shows.
+			const pin = mesh(new CylinderGeometry(0.6 * E, 0.6 * E, 1.3 * E, 20), moulded, side * (L / 2 - E / 2), pivot.y, pivot.z);
+			pin.rotation.z = Math.PI / 2;
+			g.add(plastic(pin));
+		}
 		// The lid: the top, with the cover under it, and the spine, with the card's spine inside it.
-		// Its hinge is along the bottom of the spine.
+		// `lid` is its hinge, on the pins. What it is made of is in `shut`, which is laid out from
+		// the bottom of the outside of the spine.
 		const lid = new Group();
-		lid.position.set(0, 0, S / 2);
-		lid.add(plastic(box(L, E, S, clear, 0, T - E, -S / 2)));
-		lid.add(mesh(new BoxGeometry(w, CARD, S - 2 * E), [inside, inside, cover, inside, inside, inside], 0, T - E - CARD / 2, -S / 2));
-		lid.add(plastic(box(L, T - E, E, clear, 0, 0, -E / 2)));
-		// A lip out of the bottom of the spine, under the cassette's edge, as a real case's tray has,
-		// so that the lid holds it, wrapped round its edge: closed, it makes the rest of the bottom.
+		lid.position.set(0, pivot.y, pivot.z);
+		const shut = new Group();
+		shut.position.set(0, -pivot.y, HINGE);
+		lid.add(shut);
+		shut.add(plastic(box(L, E, S, clear, 0, T - E, -S / 2)));
+		shut.add(mesh(new BoxGeometry(w, CARD, S - 2 * E), [inside, inside, cover, inside, inside, inside], 0, T - E - CARD / 2, -S / 2));
+		shut.add(plastic(box(L, T - E, E, clear, 0, 0, -E / 2)));
+		// A lip out of the bottom of the spine, under the cassette's edge, as a real case has, so that
+		// the lid holds it, wrapped round its edge: closed, it makes the rest of the bottom. Open, it
+		// stands up through the place it was cut out of, with the hinge end of it gone down through.
 		const lip = new Shape().moveTo(-inner, -E);
 		for (const [x, u] of edge) lip.lineTo(x, -E - u);
 		lip.lineTo(inner, -E).closePath();
-		lid.add(flat(lip, 0));
-		lid.add(mesh(new BoxGeometry(w, T - 2 * E, CARD), [inside, inside, inside, inside, spine, inside], 0, T / 2, -E - CARD / 2));
+		shut.add(flat(lip, 0));
+		shut.add(mesh(new BoxGeometry(w, T - 2 * E, CARD), [inside, inside, inside, inside, spine, inside], 0, T / 2, -E - CARD / 2));
+		// Its cheeks, which close its ends from the spine as far as the lip goes, outside the tray's
+		// ears: each is widest at the bottom, where the pin is through it, and cut away to nothing at
+		// the top of the spine. They are drawn from the end, with a shape's x as the case's z.
+		const cheek = new Shape().moveTo(-E, 0).lineTo(-E - WRAP, 0).lineTo(-E - WRAP, 1.5 * E).lineTo(-E, T - E).closePath();
+		for (const side of [-1, 1]) {
+			const plate = mesh(new ExtrudeGeometry(cheek, { depth: E / 2, bevelEnabled: false }), clear, side > 0 ? L / 2 : -ear, 0, 0);
+			plate.rotation.y = -Math.PI / 2;
+			shut.add(plastic(plate));
+		}
 		g.add(lid);
 
 		// The cassette lies on the bottom of the tray, under the cover, its label to it and the edge
-		// its tape shows at to the hinge, in the lid's own frame (whose origin is the hinge).
+		// its tape shows at to the hinge, in the lid's own frame.
 		const slot = new Object3D();
 		slot.position.set(0, E + CASSETTE.thick / 2 + 0.0003, -S / 2);
 		const out = new Object3D();
 		out.position.copy(slot.position).setZ(-S / 2 - CASSETTE.short - 0.03);
-		lid.add(slot, out);
+		shut.add(slot, out);
 
 		const held: Case = { id: `tape-${index + 1}`, group: g, lid, slot, out, lifted: 0 };
 		cases[index] = held;
@@ -803,6 +841,8 @@ export const tapePlacements: Placement[] = CARDS.map((card, i) => {
 		back: STACK.back + ASKEW[level].back,
 		yaw: ASKEW[level].yaw,
 		up: level * CASE.thick,
+		// All there is of it to press is its spine, which is no taller than the case is thick.
+		small: true,
 		// Its cover to the viewer and the right way up, tipped back and turned a little.
 		held: { pitch: 1.2, yaw: -Math.PI / 2 + 0.25 },
 		build: tape(i, title, card)
