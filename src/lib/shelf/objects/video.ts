@@ -356,6 +356,7 @@ function videoModule() {
 		start: inside.start,
 		stop: inside.stop,
 		dim: inside.dim,
+		screen: true,
 		tick(dt) {
 			const up = inside.high ? 1 : 0;
 			turned = toward(turned, clicks, dt, 0.04);

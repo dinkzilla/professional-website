@@ -1,5 +1,5 @@
 // Cuts the people who are marked on the clipping's photograph out of it, to be put back in colour
-// over the black and white it is printed in (see MARKS and TINT in src/lib/shelf/objects/skull.ts):
+// over the black and white it is printed in (see scripts/print-photo.js, which is to be run after this):
 //
 //   node scripts/colour-people.js
 //

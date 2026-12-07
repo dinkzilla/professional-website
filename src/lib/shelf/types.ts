@@ -154,6 +154,11 @@ export interface Works {
 	tick: (dt: number) => boolean;
 	/** The room's lights are down by this share. */
 	dim: (share: number) => void;
+	/**
+	 * It is a screen: what `dim` darkens is what gives out light of its own. The scene can be drawn
+	 * with these off (see `screens` in scene.ts).
+	 */
+	screen?: boolean;
 	/** It is this far from where it is kept (0) to being held (1). */
 	lifted?: (share: number) => void;
 	/**

@@ -27,7 +27,7 @@ import {
 import { silver, mesh, printed, smooth } from '../parts.ts';
 import type { Placement, Works } from '../types.ts';
 import { plate } from './plate.ts';
-import { handLength, marker } from './skull.ts';
+import { handLength, marker } from '../hand.ts';
 import { METRE, STACKED } from './tapes.ts';
 import photo from '#lib/assets/trophy/photo.webp';
 
@@ -422,7 +422,7 @@ export function shade(reach: number) {
 // deepest at the bottom, where it is written on.
 export const PHOTO = { w: 0.15, h: 0.129, thick: 0.001, edge: 0.00675, top: 0.009, bottom: 0.027 };
 // What is written there, in the red marker the clipping under the skull is drawn on with (see
-// skull.ts), and by the same hand: it is this much of the picture's width long.
+// hand.ts), and by the same hand: it is this much of the picture's width long.
 const CAPTION = { text: 'My first giant check!', wide: 0.86, tilt: -0.012 };
 // It hangs from the rim by its top edge, and the bowl is fuller than its rim is wide for some way
 // down, so the print lies against the bowl: its foot is this far (radians) in from hanging straight.

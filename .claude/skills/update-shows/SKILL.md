@@ -203,6 +203,21 @@ npm run fliers -- --arrange
 
 `--seed <number>` gives back an arrangement seen before (each run prints its seed).
 
+Once the arrangement is settled, take the room's loading pictures again, since the board is in
+them:
+
+```
+npm run still
+```
+
+The personal page shows a blurred picture of the room while the scene loads, and this remakes
+them (the four files in `src/lib/assets/still/`: a wide picture and a tall one, each at two
+strengths of blur). It takes about a minute
+and draws the room twice in a headless Chrome, capped at 3 GB and one at a time by the script
+itself: run it once, yourself, never from parallel agents, and not while another render is
+going. It uses the dev server at `localhost:5173` if one is running and starts its own if not.
+If it fails, say so and carry on: the old pictures are blurred enough to serve.
+
 Then:
 
 ```
@@ -218,8 +233,9 @@ The user's pick in the terminal is their approval to publish. This is a standing
 agreed on 2026-11-19, to their rule that they make every commit themselves, and it covers this
 and nothing wider:
 
-- Stage only `src/lib/assets/fliers/`. If anything else in the working tree is changed, leave it
-  unstaged and untouched, and mention it.
+- Stage only `src/lib/assets/fliers/` and `src/lib/assets/still/` (the loading pictures remade
+  in step 5). If anything else in the working tree is changed, leave it unstaged and untouched,
+  and mention it.
 - Commit only if on `master` and the check and build passed. On any other branch, stop and ask.
 - Commit message: `Fliers: ` and the week's date, with the usual attribution line.
 - `git push origin master`. The push deploys the site. On 2026-11-19 the push failed from here

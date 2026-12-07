@@ -203,6 +203,7 @@ function cassettePlayer() {
 	key(eject, column(0), ROW.high, ejectTape);
 	g.userData.works = {
 		...deckWorks,
+		screen: true,
 		tick(dt) {
 			const moving = deckWorks.tick(dt);
 			let springing = false;

@@ -1,6 +1,6 @@
 // The printing of the manual that is in the game's box (see objects/mothersheet.ts, which makes the booklet):
-// its cover, in the box's own black and gold, and its pages, which are white, as the site they are
-// about is. What the pages say is in the catalogue. Every page sends its reader to the site in a
+// its cover, which is the box's drawing in black and white, and its pages, which are white, as the
+// site they are about is. What the pages say is in the catalogue. Every page sends its reader to the site in a
 // black band along its foot, and each mention of an address, there or in what a page says, is a
 // link.
 
@@ -23,15 +23,14 @@ const DISPLAY = `Monoton, system-ui, sans-serif`;
 const sans = (px: number, weight = 500) => `${weight} ${px}px ${SANS}`;
 const mono = (px: number, weight = 600) => `${weight} ${px}px ${MONO}`;
 
-const PAPER = '#f3f1ea';
+const PAPER = '#f4f4f2';
 const INK = '#111113';
 const SOFT = '#2c2c30'; // the ink of what is not the first thing to be read
-const FAINT = '#6a675f';
-const TINT = '#e5e1d4'; // paper with something laid on it
-const OCHRE = '#9a7412'; // the box's gold, as dark as it has to be to show on white
+const FAINT = '#68686a';
+const TINT = '#e6e6e4'; // paper with something laid on it
 const BLACK = '#070708';
-const GOLD = '#c9b27c';
-const WHITE = '#f1efe9';
+const WHITE = '#f2f2f0';
+const RED = '#d8232a'; // the one colour: the booklet is black, white and this
 
 const EDGE = 92; // the margin either side
 const WIDE = W - 2 * EDGE;
@@ -146,6 +145,20 @@ function cover(manual: Manual): Face {
 		// what is printed round the real lid's edge.
 		const ZOOM = 1.19;
 		c.drawImage(lid, (W * (1 - ZOOM)) / 2, (H * (1 - ZOOM)) / 2, W * ZOOM, H * ZOOM);
+		// The lid is printed in gold and the booklet is not: the colour is taken out of the drawing,
+		// and the grey that leaves where the gold was is brought up to white.
+		// Greyed a pixel at a time: the 'saturation' blend, which would do it, is ignored on some
+		// phones.
+		const tones = c.getImageData(0, 0, W, H);
+		const px = tones.data;
+		for (let i = 0; i < px.length; i += 4) {
+			px[i] = px[i + 1] = px[i + 2] = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
+		}
+		c.putImageData(tones, 0, 0);
+		c.globalCompositeOperation = 'color-dodge';
+		c.fillStyle = '#555555';
+		c.fillRect(0, 0, W, H);
+		c.globalCompositeOperation = 'source-over';
 	}
 	const inset = 64;
 	const plate = { top: H * 0.285, bottom: H * 0.735 };
@@ -170,16 +183,16 @@ function cover(manual: Manual): Face {
 	const all = KIND + size * 1.12 + 62 + 28 + 52 * tagline.length + 62 + 84;
 	let y = plate.top + (plate.bottom - plate.top - all) / 2 - 10 + KIND;
 	type(c, mono(25, 700), 11, 'center');
-	c.fillStyle = GOLD;
+	c.fillStyle = WHITE;
 	c.fillText(manual.kind.toUpperCase(), middle + 5, y);
 
 	type(c, display(size), 0, 'center');
 	y += size * 1.12;
-	c.fillStyle = WHITE;
+	c.fillStyle = RED;
 	c.fillText(name, middle, y);
 
 	y += 62;
-	c.fillStyle = GOLD;
+	c.fillStyle = WHITE;
 	c.fillRect(middle - 70, y, 140, 4);
 
 	type(c, sans(37, 500), 0, 'center');
@@ -190,16 +203,16 @@ function cover(manual: Manual): Face {
 		c.fillText(row.join(' '), middle, y);
 	}
 
-	// Where it is: on a gold plate of its own, which is a link.
+	// Where it is: on a red plate of its own, which is a link.
 	const address = manual.site.name.toUpperCase();
 	type(c, mono(33, 800), 4, 'center');
 	const across = c.measureText(address).width + 150;
 	const chip = { x: middle - across / 2, y: y + 62, w: across, h: 84 };
-	c.fillStyle = GOLD;
+	c.fillStyle = RED;
 	c.fillRect(chip.x, chip.y, chip.w, chip.h);
-	c.fillStyle = BLACK;
+	c.fillStyle = WHITE;
 	c.fillText(address, middle - 20, chip.y + 55);
-	away(c, chip.x + chip.w - 66, chip.y + 30, 24, BLACK);
+	away(c, chip.x + chip.w - 66, chip.y + 30, 24, WHITE);
 	links.push(linked(manual.site.href, chip.x, chip.y, chip.w, chip.h));
 
 	// How it is opened, on a tab that breaks the frame's bottom line.
@@ -210,7 +223,7 @@ function cover(manual: Manual): Face {
 	c.fillRect(middle - tab / 2, H - inset - 28, tab, 56);
 	c.fillStyle = WHITE;
 	c.fillText(hint, middle - 12, H - inset + 8);
-	chevron(c, middle + tab / 2 - 44, H - inset, 20, 1, GOLD);
+	chevron(c, middle + tab / 2 - 44, H - inset, 20, 1, WHITE);
 	c.letterSpacing = '0px';
 	return { canvas, links };
 }
@@ -283,7 +296,7 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 
 	/**
 	 * A paragraph, ragged on the right, its top at `y`: how tall it came out. Wherever it names the
-	 * site, and wherever a link is written in it, the words are heavier, underlined in gold, and a
+	 * site, and wherever a link is written in it, the words are heavier, underlined in red, and a
 	 * link.
 	 */
 	const para = (text: string, x: number, y: number, width: number, size: number, leading: number, color = SOFT, weight = 500) => {
@@ -308,7 +321,7 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 					const named = c.measureText(name).width;
 					c.fillStyle = INK;
 					c.fillText(name, wx, base);
-					c.fillStyle = OCHRE;
+					c.fillStyle = RED;
 					c.fillRect(wx, base + size * 0.16, named, Math.max(3, size * 0.09));
 					c.fillStyle = color;
 					c.fillText(rest, wx + named, base);
@@ -371,7 +384,7 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 				h
 			);
 		} else {
-			c.fillStyle = '#c9c6bc';
+			c.fillStyle = '#c8c8c6';
 			c.fillRect(x, y, w, h);
 		}
 		c.strokeStyle = INK;
@@ -380,7 +393,7 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 		if (!captioned) return h;
 		size ??= captionSize(figure, w);
 		const number = `Fig. ${numbering.figure++}`;
-		const at = x + label(number, x, y + h + 44, OCHRE, size);
+		const at = x + label(number, x, y + h + 44, RED, size);
 		type(c, mono(size, 500), size * 0.14);
 		c.fillStyle = SOFT;
 		c.fillText(figure.caption.toUpperCase(), at + size, y + h + 44);
@@ -423,7 +436,7 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 					y += 34;
 				}
 				type(c, `104px ${DISPLAY}`);
-				c.fillStyle = OCHRE;
+				c.fillStyle = RED;
 				c.fillText(String(at + 1), EDGE - 4, y + 92);
 				type(c, sans(40, 800), -0.6);
 				c.fillStyle = INK;
@@ -458,9 +471,9 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 			const h = tall();
 			c.fillStyle = TINT;
 			c.fillRect(EDGE, y, WIDE, h);
-			c.fillStyle = OCHRE;
+			c.fillStyle = RED;
 			c.fillRect(EDGE, y, bar, h);
-			label(block.note.label, EDGE + bar + pad, y + pad + 20, OCHRE);
+			label(block.note.label, EDGE + bar + pad, y + pad + 20, RED);
 			tall();
 			return h;
 		},
@@ -491,13 +504,13 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 			const size = fitted(c, address, display, WIDE - 2 * pad, 150);
 			const said = block.under;
 			const under = () =>
-				said ? para(said, EDGE + pad, y + pad + 52 + size * 1.2, WIDE - 2 * pad, 27, 39, GOLD) : 0;
+				said ? para(said, EDGE + pad, y + pad + 52 + size * 1.2, WIDE - 2 * pad, 27, 39, WHITE) : 0;
 			// With nothing under it, the address stands as far off the plate's foot as off its sides.
 			const h = said ? pad + 52 + size * 1.2 + under() + pad - 8 : pad + 40 + size + pad + 6;
 			c.fillStyle = BLACK;
 			c.fillRect(EDGE, y, WIDE, h);
-			label(block.over, EDGE + pad, y + pad + 22, GOLD, 22);
-			away(c, EDGE + WIDE - pad - 28, y + pad, 28, GOLD);
+			label(block.over, EDGE + pad, y + pad + 22, RED, 22);
+			away(c, EDGE + WIDE - pad - 28, y + pad, 28, RED);
 			type(c, display(size));
 			c.fillStyle = WHITE;
 			c.fillText(address, EDGE + pad - size * 0.03, y + pad + 40 + size);
@@ -548,13 +561,13 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 		c.fillStyle = BLACK;
 		c.fillRect(0, top, W, BAND);
 		const base = top + 77;
-		let x = EDGE + label('Try it at', EDGE, base - 3, GOLD, 19) + 24;
+		let x = EDGE + label('Try it at', EDGE, base - 3, RED, 19) + 24;
 		type(c, mono(35, 800), 2.5);
 		const address = manual.site.name.toUpperCase();
 		c.fillStyle = WHITE;
 		c.fillText(address, x, base);
 		x += c.measureText(address).width + 14;
-		away(c, x, base - 26, 22, GOLD);
+		away(c, x, base - 26, 22, RED);
 		links.push(linked(manual.site.href, EDGE - 20, top + 14, x + 22 + 40 - EDGE, BAND - 28));
 
 		// Which page this is of how many, between the ways to the one before and the one after.
@@ -563,8 +576,8 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 		const mid = W - EDGE - 84;
 		c.fillStyle = WHITE;
 		c.fillText(where, mid + 1, base - 2);
-		chevron(c, mid - 70, base - 10, 22, -1, GOLD);
-		if (n < count) chevron(c, mid + 70, base - 10, 22, 1, GOLD);
+		chevron(c, mid - 70, base - 10, 22, -1, RED);
+		if (n < count) chevron(c, mid + 70, base - 10, 22, 1, RED);
 		// The way back is pressed anywhere in the band from the page's number out past the arrow: the
 		// arrow by itself is too small for a finger.
 		back = patch(mid - 126, top, 92, BAND);
@@ -617,7 +630,7 @@ function verso(manual: Manual) {
 	c.fillStyle = INK;
 	c.fillText(manual.title[0].toUpperCase(), W / 2, H / 2 + 60);
 	type(c, mono(27, 700), 5, 'center');
-	c.fillStyle = OCHRE;
+	c.fillStyle = RED;
 	c.fillText(manual.site.name.toUpperCase(), W / 2 + 2.5, H / 2 + 170);
 	c.textAlign = 'left';
 	c.letterSpacing = '0px';

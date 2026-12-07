@@ -596,6 +596,7 @@ function createShelf() {
 	let top = 0; // px from the top of the window to the top of the unit
 	let mode: LayoutMode = 'tall';
 	let held: Placed | undefined;
+	let dark = false; // the screens are off (see `screens`)
 	let pan = 0; // px: how far the view has been slid to the right of where it rests
 	let panMin = 0; // as far as it slides either way
 	let panMax = 0;
@@ -925,7 +926,7 @@ function createShelf() {
 		wash.intensity = 8 * (1 - DIM * lift);
 		heldLight.intensity = HELD_LIGHT.bright * lift;
 		room.dim(DIM * lift);
-		for (const works of working) works.dim(DIM * lift);
+		for (const works of working) works.dim(dark && works.screen ? 1 : DIM * lift);
 
 		renderer.render(scene, camera);
 
@@ -1217,6 +1218,15 @@ function createShelf() {
 				(p) => p.item.id === id && p.group.visible && !p.item.fixed && !p.item.link && !p.item.rides
 			);
 			if (held) hold(held);
+			request();
+		},
+		/**
+		 * Draw the room with its screens (the tv, and the displays in the rack) on, as they are, or
+		 * off. Off is for the picture of the room that the page shows while the scene loads (see
+		 * scripts/make-still.js): what is on them is never the same twice.
+		 */
+		screens(on: boolean) {
+			dark = !on;
 			request();
 		},
 		setShelves(count: number) {
