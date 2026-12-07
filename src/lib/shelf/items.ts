@@ -9,6 +9,9 @@ import { khemmisPlacement } from './objects/khemmis.ts';
 import { loadGame, mothersheetPlacements } from './objects/mothersheet.ts';
 import { loadDominic } from './objects/dominic.ts';
 import { loadClipping, loadSkull, skullPlacements } from './objects/skull.ts';
+import { tapePlacements } from './objects/tapes.ts';
+import { loadPlate } from './objects/plate.ts';
+import { trophyPlacement } from './objects/trophy.ts';
 import { tvPlacement, videoModulePlacement } from './objects/video.ts';
 import { tiePlacement } from './tie.ts';
 import type { Item, Placement } from './types.ts';
@@ -23,7 +26,7 @@ export { braided, screw } from './parts.ts';
  * built. Whatever cannot be had is done without.
  */
 export async function loadPrinting() {
-	await Promise.allSettled([loadGame(), loadClipping(), loadFliers()]);
+	await Promise.allSettled([loadGame(), loadClipping(), loadFliers(), loadPlate()]);
 }
 
 /**
@@ -40,6 +43,8 @@ const placements: Placement[] = [
 	khemmisPlacement,
 	videoModulePlacement,
 	...skullPlacements,
+	trophyPlacement,
+	...tapePlacements,
 	...mothersheetPlacements,
 	...flierPlacements,
 	tiePlacement,

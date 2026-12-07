@@ -51,6 +51,7 @@ import {
 } from 'three';
 import { buildRoom, CORNER, SHADOWS } from './room.ts';
 import { rackWiring } from './wiring.ts';
+import { smooth } from './parts.ts';
 import {
 	BOARD,
 	FLOOR,
@@ -113,6 +114,22 @@ const MIN_PPU = 150; // ...unless that would make it narrower than this many px 
 const OFF_CENTRE = 0.12; // in wide windows the unit sits this share of the width left of centre
 const PANEL_MIN = 280; // px of wall needed right of the unit for the panel to go there
 const PICK_S = 0.55; // seconds for an object to come forward or go back
+// What wobbles under the pointer rocks from side to side, each rock smaller than the last, at
+// this many rocks over and back in this many seconds. It does not rock until it is still: at the
+// top of its second rock, which is to the other side from its first, it starts down and is
+// stopped short, with this much of that rock's tilt left, and it is left like that.
+const ROCK_S = 1.1;
+const ROCKS = 3;
+const ROCK_FADES = 2.2; // how fast the rocks get smaller
+const ROCK_STOPS = 3 / (4 * ROCKS); // when its second rock is at its top, as a share of ROCK_S
+const ROCK_KEPT = 0.65;
+const REST_S = ROCK_S * (ROCK_STOPS + 1 / (2 * ROCKS)); // and when it has come to rest
+/** How far over it is, as a share of how far it rocks, this far through ROCK_S. */
+const rocking = (through: number) => {
+	const swing = (at: number) => Math.exp(-ROCK_FADES * at) * Math.sin(2 * Math.PI * ROCKS * at);
+	if (through <= ROCK_STOPS) return swing(through);
+	return swing(ROCK_STOPS) * (1 - (1 - ROCK_KEPT) * smooth(ROCK_STOPS, ROCK_STOPS + 1 / (2 * ROCKS), through));
+};
 const DIM = 0.65; // how much of the room's lighting is lost while an object is held
 // The window is centred on the unit's front and its visible side together: this far along the wall.
 const MIDDLE = (DEPTH * Math.sin(TURN)) / 2;
@@ -167,6 +184,8 @@ interface Placed {
 	heldRotation: Quaternion;
 	t: number; // 0 on the shelf, 1 held
 	nudge: number; // 0 to 1: leaning out under the cursor
+	rock: number; // seconds since it was set wobbling, or -1: it is still
+	tip: number; // 0 to 1: how much of its wobble, and of the tilt that leaves it with, is left
 	works?: Works; // what it does by itself, if anything
 }
 
@@ -297,6 +316,8 @@ function createShelf() {
 			heldRotation: new Quaternion(),
 			t: 0,
 			nudge: 0,
+			rock: -1,
+			tip: 0,
 			works: group.userData.works
 		};
 	});
@@ -309,6 +330,7 @@ function createShelf() {
 	const carried = { by: new Quaternion(), at: new Vector3(), turned: new Quaternion() };
 	// What turns on its pin under the pointer: where the pin is, how far round, and how far that moves it.
 	const swung = { at: new Vector3(), by: new Quaternion(), moved: new Vector3() };
+	const rocked = new Quaternion();
 
 	// Each shelf is only as tall as its tallest object needs. `pitch` is the distance from the
 	// surface above (the underside of the unit's top, for the first) to the shelf's own surface.
@@ -326,7 +348,9 @@ function createShelf() {
 	for (const p of placed) {
 		if (p.item.shelf === WALL || p.item.shelf === FLOOR) continue;
 		// Something mounted in the rack fills its bay.
-		const clear = p.item.shelf === 0 ? HEADROOM : CLEARANCE;
+		// And something that is lifted over what stands in front of it has that much room over it,
+		// and a little to spare.
+		const clear = Math.max(p.item.shelf === 0 ? HEADROOM : CLEARANCE, (p.item.over ?? 0) + 0.012);
 		const needed = (p.item.flush ?? p.height + clear) + above(p.item.shelf);
 		pitch[p.item.shelf] = Math.max(pitch[p.item.shelf] ?? 0, needed);
 	}
@@ -651,7 +675,7 @@ function createShelf() {
 		const dz = page
 			? // As near as fills its part of the window.
 				Math.max(0.3, focal * Math.max(page.w / s.w, page.h / s.h))
-			: Math.min(Math.max((p.size * focal) / room, 1.2), distance * 0.8);
+			: Math.min(Math.max((p.size * focal) / (room * (p.item.near ?? 1)), 1.2), distance * 0.8);
 		const down = s.y - height / 2 + shift; // px below the camera's axis
 		const right = s.x - width / 2 + aside; // px to the right of the camera's axis
 		// Placed in the camera's own frame, since the camera may be turned relative to the wall.
@@ -729,14 +753,48 @@ function createShelf() {
 			}
 			const lean = p === hovered && !held ? 1 : 0;
 			if (p.nudge !== lean) {
+				// The pointer has just come onto something that wobbles: it is set going.
+				if (lean && !p.nudge && p.item.wobble) {
+					p.rock = 0;
+					p.tip = 1;
+				}
 				const step = dt / 0.15;
 				p.nudge = lean > p.nudge ? Math.min(lean, p.nudge + step) : Math.max(lean, p.nudge - step);
 				moving = true;
 			}
 			const e = ease(p.t);
-			p.group.position.lerpVectors(p.shelfPosition, p.heldPosition, e);
-			p.group.quaternion.slerpQuaternions(p.shelfRotation, p.heldRotation, e);
-			if (p.item.swing) {
+			// What has things standing in front of it goes straight up first, as far as clears them.
+			// Then it comes forward at that height, which is one its bay has room for, and it is
+			// out of the rack before it starts toward the height it is held at.
+			const along = p.item.over ? smooth(0.2, 1, e) : e;
+			p.group.position.lerpVectors(p.shelfPosition, p.heldPosition, along);
+			p.group.quaternion.slerpQuaternions(p.shelfRotation, p.heldRotation, along);
+			if (p.item.over) {
+				p.group.position.y =
+					p.shelfPosition.y +
+					(p.heldPosition.y - p.shelfPosition.y) * smooth(0.4, 1, e) +
+					p.item.over * smooth(0, 0.2, e) * (1 - smooth(0.4, 0.8, e));
+			}
+			if (p.item.wobble) {
+				// It rocks for as long as `rest` says, and is left as that leaves it while the pointer
+				// is on it. When the pointer goes, it is quick to stand up again.
+				if (p.rock >= 0) {
+					if (p.rock < REST_S) {
+						p.rock = Math.min(REST_S, p.rock + dt);
+						moving = true;
+					}
+					if (p.tip !== lean) {
+						p.tip = lean ? Math.min(1, p.tip + dt / 0.25) : Math.max(0, p.tip - dt / 0.25);
+						moving = true;
+					}
+					// Turned about the middle of its base and lifted by as much as the edge it is on
+					// would lift it.
+					const by = p.item.wobble * rocking(p.rock / ROCK_S) * smooth(0, 1, p.tip) * (1 - e);
+					p.group.quaternion.multiply(rocked.setFromAxisAngle(Z_AXIS, by));
+					p.group.position.y += (p.group.userData.foot ?? 0) * Math.abs(Math.sin(by));
+					if (!lean && !p.tip) p.rock = -1;
+				}
+			} else if (p.item.swing) {
 				// Turned in its own plane about its pin, which stays where it is.
 				const pin = swung.at.set(0, p.group.userData.pin ?? 0, 0);
 				swung.by.setFromAxisAngle(Z_AXIS, p.item.swing * p.nudge * (1 - e));

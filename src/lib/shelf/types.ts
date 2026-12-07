@@ -37,6 +37,19 @@ export interface Placement {
 	 * height of above its middle.
 	 */
 	swing?: number;
+	/**
+	 * Under the pointer it does not come forward either, which would take it into what stands in
+	 * front of it: it rocks this far (radians) from side to side on its base, as if it had been
+	 * touched: once to its left, or to its right if this is negative, and once back the other
+	 * way. That second rock is stopped short, which leaves it a little tipped to that other side
+	 * until the pointer leaves it. Its group's userData.foot gives half the width of that base.
+	 */
+	wobble?: number;
+	/**
+	 * Picked up, it goes this far straight up before it comes forward, and comes down as far last
+	 * of all when it is put back: over what stands in front of it.
+	 */
+	over?: number;
 	/** Stays on the shelf: it cannot be picked up. */
 	fixed?: boolean;
 	/**
@@ -59,6 +72,11 @@ export interface Placement {
 	page?: { w: number; h: number };
 	/** How many seconds it takes to come forward or go back, where that is not as long as most things do. */
 	takes?: number;
+	/**
+	 * Held, it is brought nearer than its size asks for, and so is this many times as big in the
+	 * window: there is something small on it to be read.
+	 */
+	near?: number;
 	/** Its attitude once picked up: pitch (tipped toward the viewer) and yaw, in radians. */
 	held?: { pitch?: number; yaw?: number };
 	build: () => Group;

@@ -162,6 +162,13 @@
 			>Go to {manual.site.name} →</a
 		>
 	{/if}
+	{#if entry.inscription}
+		{@const plate = entry.inscription}
+		<p class="unseen">A trophy. The plate on it reads: {plate.award}, {plate.givenBy}, {plate.year}.</p>
+		<a class="way-out fourth" href={plate.about.href} target="_blank" rel="noopener noreferrer"
+			>Go to {plate.about.name} →</a
+		>
+	{/if}
 {/each}
 
 <style>
@@ -233,5 +240,9 @@
 
 	.third {
 		top: 6.75rem;
+	}
+
+	.fourth {
+		top: 9.75rem;
 	}
 </style>

@@ -24,6 +24,15 @@ export interface Figure {
 	caption: string;
 }
 
+/** What is engraved on a plate, and where a press on the plate goes. */
+export interface Inscription {
+	/** What was won, who gave it, and when: a line to each. */
+	award: string;
+	givenBy: string;
+	year: string;
+	about: { name: string; href: string };
+}
+
 /** A thing with a name, and what is said about it. */
 export interface Point {
 	label: string;
@@ -78,6 +87,7 @@ export interface Entry {
 	/** What the panel has to read in place of that, for an object that is something to read. */
 	article?: Article;
 	manual?: Manual;
+	inscription?: Inscription;
 }
 
 export const catalogue: Entry[] = [
@@ -142,6 +152,24 @@ export const catalogue: Entry[] = [
 		id: `book-${i + 1}`,
 		label: `book ${n}`,
 		blurb: 'Placeholder: what this book is about.'
+	})),
+	{
+		id: 'trophy',
+		label: 'trophy',
+		blurb: 'The Moonshot Award, 2026, from the RVA Civic Hack-a-thon. The photo clipped to it is a placeholder.',
+		// On the plate on its plinth (see objects/plate.ts), which is a link to the hack-a-thon's own
+		// account of what was made at it.
+		inscription: {
+			award: 'Moonshot Award',
+			givenBy: 'RVA Civic Hack-a-thon',
+			year: '2026',
+			about: { name: 'rvahacks.org', href: 'https://rvahacks.org/ideas' }
+		}
+	},
+	...['one', 'two'].map((n, i) => ({
+		id: `tape-${i + 1}`,
+		label: `tape ${n}`,
+		blurb: 'Placeholder: what is on this tape.'
 	})),
 	{
 		id: 'mothersheet',
