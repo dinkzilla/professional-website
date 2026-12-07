@@ -1,6 +1,16 @@
 // The cassette player in the rack, and the cable from it to the amp.
 
-import { CatmullRomCurve3, ExtrudeGeometry, Shape, TubeGeometry, Vector2, Vector3 } from 'three';
+import {
+	CatmullRomCurve3,
+	ExtrudeGeometry,
+	Group,
+	MeshStandardMaterial,
+	Path,
+	Shape,
+	TubeGeometry,
+	Vector2,
+	Vector3
+} from 'three';
 import {
 	light,
 	dark,
@@ -17,15 +27,46 @@ import {
 } from '../parts.ts';
 import { RACK_DEPTH, BOARD, STANDOFF, LEGS, AMP_JACK } from '../rack.ts';
 import type { Placement } from '../types.ts';
+import { CASSETTE, deckWorks, takesTapes } from './tapes.ts';
+
+// The door's window.
+const glass = new MeshStandardMaterial({ color: 0xe8eef0, roughness: 0.05, transparent: true, opacity: 0.12 });
 
 function cassettePlayer() {
 	const h = PANEL_HEIGHT;
-	const g = panel(h, 0.5, light);
 	// Laid out for a panel 1.2 wide, and scaled across to this one.
 	const k = PANEL / 1.2;
-	// The cassette door, with the tape's two reels showing through it.
-	g.add(box(0.34 * k, 0.19, 0.008, dark, -0.3 * k, 0.055, 0));
-	for (const side of [-1, 1]) g.add(round(0.036, 0.006, light, (-0.3 + side * 0.075) * k, 0.16, 0.004));
+	// The cassette door, in a hole in the panel with a well behind it. It is hinged along its
+	// bottom edge and tips out to take a cassette, which stands in it, behind its window (see
+	// tapes.ts for how the cassettes are moved).
+	const DOOR = { x: -0.3 * k, y: 0.055, w: 0.34 * k, h: 0.19 };
+	const g = panel(h, 0.5, light, { ...DOOR, deep: 0.06 });
+	const door = new Group();
+	door.position.set(DOOR.x, DOOR.y, 0);
+	g.add(door);
+	const FIT = 0.003; // clear of the hole all round, but at the hinge
+	const THICK = 0.008;
+	const WINDOW = { w: 0.26, h: 0.1, y: 0.06 };
+	const outline = new Shape()
+		.moveTo(-DOOR.w / 2 + FIT, 0)
+		.lineTo(DOOR.w / 2 - FIT, 0)
+		.lineTo(DOOR.w / 2 - FIT, DOOR.h - FIT)
+		.lineTo(-DOOR.w / 2 + FIT, DOOR.h - FIT)
+		.closePath();
+	outline.holes.push(
+		new Path()
+			.moveTo(-WINDOW.w / 2, WINDOW.y)
+			.lineTo(-WINDOW.w / 2, WINDOW.y + WINDOW.h)
+			.lineTo(WINDOW.w / 2, WINDOW.y + WINDOW.h)
+			.lineTo(WINDOW.w / 2, WINDOW.y)
+			.closePath()
+	);
+	door.add(mesh(new ExtrudeGeometry(outline, { depth: THICK, bevelEnabled: false }), dark, 0, 0, -THICK));
+	const pane = box(WINDOW.w, WINDOW.h, 0.002, glass, 0, WINDOW.y, -THICK / 2);
+	pane.castShadow = false;
+	door.add(pane);
+	takesTapes(door, new Vector3(0, DOOR.h / 2, -THICK - CASSETTE.thick / 2 - 0.002));
+	g.userData.works = deckWorks;
 	// To the right of the door, two rows of the same height, which together are as tall as the
 	// door and level with it. Below, the four transport keys (back, play, pause and next) and
 	// then the output socket. Above, the eject key over the back key, and beside it one display,

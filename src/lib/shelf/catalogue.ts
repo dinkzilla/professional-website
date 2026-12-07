@@ -8,8 +8,6 @@ export interface Article {
 	/** Who wrote it, as it is credited, and the day it was published, as it is given. */
 	byline?: string;
 	date?: string;
-	/** Under its photograph, where it is printed with one. */
-	caption: string;
 	sections: { heading?: string; paragraphs: string[] }[];
 	source: { name: string; href: string };
 }
@@ -116,10 +114,9 @@ export const catalogue: Entry[] = [
 		article: {
 			headline: 'Museum Scientists Discover a Complete Triceratops Skull',
 			standfirst:
-				'How a Team of Paleontologists, Fossil Preparators and Interns Came Together to Excavate One of the Largest Fossils the Museum Has Ever Collected',
+				'How a team of paleontologists, fossil preparators and interns came together to excavate one of the largest fossils the Museum has ever collected',
 			byline: 'By Jordan Cooper',
 			date: '10/6/2025',
-			caption: 'Triceratops dig site bustling with activity.',
 			// The opening of it, as far as is kept here. A clipping prints as much of this as it has
 			// paper for, and stops at the end of a paragraph.
 			sections: [

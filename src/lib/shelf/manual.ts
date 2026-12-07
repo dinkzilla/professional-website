@@ -69,6 +69,19 @@ export async function loadManual() {
 
 type Context = CanvasRenderingContext2D;
 
+/** Some rectangle of a page, as the share of the way across the page and up it. */
+export type Patch = Pick<Link, 'u' | 'v'>;
+
+/**
+ * A leaf's printed face, with where on it the links are, and where the way back a page is, if it
+ * has one printed on it.
+ */
+export interface Face {
+	canvas: HTMLCanvasElement;
+	links: Link[];
+	back?: Patch;
+}
+
 function sheet() {
 	const canvas = document.createElement('canvas');
 	canvas.width = W;
@@ -123,7 +136,7 @@ function chevron(c: Context, x: number, y: number, s: number, way: 1 | -1, color
  * The booklet's cover: the drawing on the box's lid, with a black plate across it where the box
  * has its mark, for the name of the thing, what it is, and where it is to be found.
  */
-function cover(manual: Manual) {
+function cover(manual: Manual): Face {
 	const { canvas, c } = sheet();
 	const links: Link[] = [];
 	c.fillStyle = BLACK;
@@ -202,9 +215,14 @@ function cover(manual: Manual) {
 	return { canvas, links };
 }
 
+/** This rectangle of a page, in px. */
+function patch(x: number, y: number, w: number, h: number): Patch {
+	return { u: [x / W, (x + w) / W], v: [1 - (y + h) / H, 1 - y / H] };
+}
+
 /** The part of a page that is a link to `href`: this rectangle of it, in px. */
 function linked(href: string, x: number, y: number, w: number, h: number): Link {
-	return { href, u: [x / W, (x + w) / W], v: [1 - (y + h) / H, 1 - y / H] };
+	return { href, ...patch(x, y, w, h) };
 }
 
 /**
@@ -257,9 +275,10 @@ function broken(c: Context, text: string, width: number, face: (word: string, at
 }
 
 /** One of the manual's pages, the `n`th of `count`: its matter, under a running head and over the band. */
-function page(manual: Manual, content: ManualPage, n: number, count: number, numbering: { figure: number }) {
+function page(manual: Manual, content: ManualPage, n: number, count: number, numbering: { figure: number }): Face {
 	const { canvas, c } = sheet();
 	let links: Link[] = [];
+	let back: Patch | undefined;
 	const site = manual.site.name.toLowerCase();
 
 	/**
@@ -546,6 +565,9 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 		c.fillText(where, mid + 1, base - 2);
 		chevron(c, mid - 70, base - 10, 22, -1, GOLD);
 		if (n < count) chevron(c, mid + 70, base - 10, 22, 1, GOLD);
+		// The way back is pressed anywhere in the band from the page's number out past the arrow: the
+		// arrow by itself is too small for a finger.
+		back = patch(mid - 126, top, 92, BAND);
 		c.textAlign = 'left';
 		c.letterSpacing = '0px';
 	};
@@ -577,7 +599,7 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 	const spare = FOOT - used;
 	if (spare < 0 && import.meta.env.DEV) console.warn(`manual page ${n} is ${Math.round(-spare)}px too long`);
 	set(Math.max(-12, Math.min(46, spare / Math.max(1, gaps))), last);
-	return { canvas, links };
+	return { canvas, links, back };
 }
 
 /**

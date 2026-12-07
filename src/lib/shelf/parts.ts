@@ -11,12 +11,15 @@ import {
 	CanvasTexture,
 	CatmullRomCurve3,
 	CylinderGeometry,
+	ExtrudeGeometry,
 	Group,
 	LatheGeometry,
 	Mesh,
 	MeshBasicMaterial,
 	MeshStandardMaterial,
+	Path,
 	RepeatWrapping,
+	Shape,
 	SRGBColorSpace,
 	TubeGeometry,
 	Vector2,
@@ -205,11 +208,49 @@ export const PANEL = RACK_WIDTH + 2 * BOARD + 0.01;
 export const EAR = 0.08; // the strip at each end of a panel that is bolted to the posts
 export const PANEL_HEIGHT = 0.3; // both rack-mounted pieces are the same height
 
-/** A rack-mounted panel of this height with its front at z = 0, and the case behind it. */
-export function panel(h: number, depth: number, material: Material) {
+/**
+ * A rack-mounted panel of this height with its front at z = 0, and the case behind it. With a
+ * `hole` (its middle across, its bottom, its size, and how deep a well is behind it), the panel
+ * has that cut through it and the case starts that far further back, closed round the hole.
+ */
+export function panel(
+	h: number,
+	depth: number,
+	material: Material,
+	hole?: { x: number; y: number; w: number; h: number; deep: number }
+) {
 	const g = new Group();
-	g.add(box(PANEL, h, 0.012, material, 0, 0, -0.006));
-	g.add(box(RACK_WIDTH - 0.04, h - 0.02, depth, dark, 0, 0.01, -0.012 - depth / 2));
+	const body = { w: RACK_WIDTH - 0.04, bottom: 0.01, top: h - 0.01 };
+	if (!hole) {
+		g.add(box(PANEL, h, 0.012, material, 0, 0, -0.006));
+		g.add(box(body.w, body.top - body.bottom, depth, dark, 0, body.bottom, -0.012 - depth / 2));
+	} else {
+		const left = hole.x - hole.w / 2;
+		const right = hole.x + hole.w / 2;
+		const face = new Shape()
+			.moveTo(-PANEL / 2, 0)
+			.lineTo(PANEL / 2, 0)
+			.lineTo(PANEL / 2, h)
+			.lineTo(-PANEL / 2, h)
+			.closePath();
+		face.holes.push(
+			new Path()
+				.moveTo(left, hole.y)
+				.lineTo(left, hole.y + hole.h)
+				.lineTo(right, hole.y + hole.h)
+				.lineTo(right, hole.y)
+				.closePath()
+		);
+		g.add(mesh(new ExtrudeGeometry(face, { depth: 0.012, bevelEnabled: false }), material, 0, 0, -0.012));
+		const back = depth - hole.deep;
+		g.add(box(body.w, body.top - body.bottom, back, dark, 0, body.bottom, -0.012 - hole.deep - back / 2));
+		// The well: the case, filled in up to the back of the panel everywhere but behind the hole.
+		const z = -0.012 - hole.deep / 2;
+		g.add(box(body.w, hole.y - body.bottom, hole.deep, dark, 0, body.bottom, z));
+		g.add(box(body.w, body.top - hole.y - hole.h, hole.deep, dark, 0, hole.y + hole.h, z));
+		g.add(box(left + body.w / 2, hole.h, hole.deep, dark, (left - body.w / 2) / 2, hole.y, z));
+		g.add(box(body.w / 2 - right, hole.h, hole.deep, dark, (right + body.w / 2) / 2, hole.y, z));
+	}
 	// A bolt at each corner.
 	const inset = Math.min(0.04, h / 4);
 	for (const side of [-1, 1]) {

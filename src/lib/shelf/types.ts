@@ -154,4 +154,8 @@ export interface Works {
 	 * it waits for this, once it has been picked up.
 	 */
 	opened?: () => boolean;
+	/** Held, it is in the middle of doing something, and a tap elsewhere does not put it back yet. */
+	busy?: () => boolean;
+	/** Held, it has finished doing something and is to be put back: true only the once. */
+	done?: () => boolean;
 }

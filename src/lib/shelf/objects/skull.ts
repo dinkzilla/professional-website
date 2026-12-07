@@ -481,9 +481,9 @@ function marker(c: CanvasRenderingContext2D, pen: number) {
 }
 
 /**
- * The side of the clipping that was cut out to be kept: the article's headline over what it is
- * about and whose it is, its photograph in black and white with what has been drawn on it since
- * (see MARKS), and as much of its opening as there is paper for, in two columns, down to the foot.
+ * The side of the clipping that was cut out to be kept: the article's headline over whose it is,
+ * its photograph in black and white with what has been drawn on it since (see MARKS), what it is
+ * about, and as much of its opening as there is paper for, in two columns, down to the foot.
  */
 function clippingFront(article: Article) {
 	const { canvas, c, W, H } = newsprint(false);
@@ -495,30 +495,28 @@ function clippingFront(article: Article) {
 	const rule = (at: number, thick = hair) => c.fillRect(edge, at, wide, thick);
 
 	// The headline, under the rule that parted it from the story above: as large as goes on two
-	// lines, and on more only if that would make it small. Its lines are the same length.
+	// lines, and on more only if that would make it small, so that the longer of them runs the
+	// width of the column. Its lines are the same length, set close, and a shade tight, as type
+	// this heavy and large is. The gaps above and below it are from the tops of its capitals and
+	// the foot of its descenders, not from its baselines, so they look the same whatever its size.
 	let y = edge * 0.62;
 	rule(y, W * 0.007);
-	y += W * 0.007 + W * 0.012;
+	y += W * 0.007;
 	let head = W * 0.125;
 	const heading = () => {
 		c.font = `900 ${head}px ${SERIF}`;
+		c.letterSpacing = `${head * -0.012}px`;
 		return lines(c, article.headline, wide);
 	};
-	while (head > W * 0.05 && (heading().length > 2 || c.measureText(article.headline).width > wide * 1.96)) head -= 1;
+	while (head > W * 0.05 && heading().length > 2) head -= 0.5;
 	heading();
-	for (const line of evenLines(c, article.headline, wide)) {
-		y += head * 1.08;
+	y += W * 0.034 + c.measureText('H').actualBoundingBoxAscent;
+	evenLines(c, article.headline, wide).forEach((line, n) => {
+		if (n) y += head * 1.02;
 		c.fillText(line.join(' '), edge, y);
-	}
-
-	// Under it, what the article is about.
-	const stand = W * 0.0325;
-	c.font = `italic 400 ${stand}px ${SERIF}`;
-	y += stand * 0.5;
-	for (const line of evenLines(c, article.standfirst, wide)) {
-		y += stand * 1.27;
-		c.fillText(line.join(' '), edge, y);
-	}
+	});
+	y += c.measureText('p').actualBoundingBoxDescent;
+	c.letterSpacing = '0px';
 
 	// Between two fine rules, who wrote it and whose it is, and at the far end the day it came
 	// out: whichever of them there are, in capitals small enough to go on the one line.
@@ -534,7 +532,7 @@ function clippingFront(article: Article) {
 		}, 0);
 	};
 	while (credited() > wide && credit > W * 0.012) credit -= 0.25;
-	y += stand * 0.75;
+	y += W * 0.026;
 	rule(y);
 	y += credit * 2;
 	let x = edge;
@@ -558,7 +556,6 @@ function clippingFront(article: Article) {
 	const gutter = W * 0.046;
 	const column = (wide - gutter) / 2;
 	const foot = H - edge * 0.72;
-	const small = W * 0.0205;
 	const onward = 'Continue reading on DMNS’s website…';
 	// Its paragraphs in order, each with the heading it comes under, if it is the first to.
 	const blocks = article.sections.flatMap((section, at) =>
@@ -619,7 +616,23 @@ function clippingFront(article: Article) {
 	// smaller if the words happen to fall better so, and the lines are let out to take up what is
 	// over.
 	const photo = { w: wide, h: 0 };
-	const under = small * 2.8; // what the caption takes, under the photograph
+	// Under the photograph, leading into the columns, what the article is about: as much larger
+	// than it starts as keeps it on as many lines, so that the longest of them runs the width of
+	// the page. The photograph is between it and the headline, so it can be this large without
+	// standing up to it. Its lines are about the same length, and ragged, and a fine rule parts it
+	// from the columns. `under` is the depth the two take, from the foot of the photograph to the
+	// top of the columns.
+	let stand = W * 0.0325;
+	const standing = (size: number) => {
+		c.font = `italic 400 ${size}px ${SERIF}`;
+		return evenLines(c, article.standfirst, wide);
+	};
+	const many = standing(stand).length;
+	while (stand < W * 0.045 && standing(stand + 0.25).length === many) stand += 0.25;
+	const deck = standing(stand);
+	const ascent = c.measureText('H').actualBoundingBoxAscent;
+	const parted = { above: stand * 0.25 + W * 0.024, below: W * 0.018 };
+	const under = W * 0.03 + ascent + (deck.length - 1) * stand * 1.25 + parted.above + hair + parted.below;
 	const most = (wide * 2) / 3;
 	const least = wide / 1.8;
 	const fits = (type: ReturnType<typeof set>) => y + least + under + type.size * 1.3 * type.deep <= foot;
@@ -691,10 +704,14 @@ function clippingFront(article: Article) {
 		marker(c, (W * 0.008) / fit.scale);
 		c.restore();
 	}
-	y += photo.h;
+	y += photo.h + W * 0.03 + ascent;
 	c.fillStyle = INK;
-	c.font = `italic ${small}px ${SERIF}`;
-	c.fillText(article.caption, edge, y + small * 1.3);
+	c.font = `italic 400 ${stand}px ${SERIF}`;
+	deck.forEach((line, n) => {
+		if (n) y += stand * 1.25;
+		c.fillText(line.join(' '), edge, y);
+	});
+	rule(y + parted.above);
 
 	// A fine rule down the gutter, as deep as the columns.
 	c.fillRect(edge + column + gutter / 2 - hair / 2, first - size * 0.72, hair, (deep - 1) * leading + size * 0.94);

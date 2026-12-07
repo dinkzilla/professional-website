@@ -872,6 +872,8 @@ function createShelf() {
 			p.group.quaternion.slerpQuaternions(carried.turned, p.heldRotation, e);
 		}
 		for (const works of working) if (works.tick(dt)) moving = true;
+		// What is held may have finished something that ends with it being put back.
+		if (held?.works?.done?.()) host?.onTap(null);
 		if (rattled) {
 			if (rattled.rock < RATTLE_S) {
 				rattled.rock = Math.min(RATTLE_S, rattled.rock + dt);
@@ -1017,8 +1019,11 @@ function createShelf() {
 			request();
 			return;
 		}
-		// With something held, a tap anywhere else (the object included) puts it back.
-		if (held) host?.onTap(null);
+		// With something held, a tap anywhere else (the object included) puts it back, unless it is in
+		// the middle of something.
+		if (held) {
+			if (!held.works?.busy?.()) host?.onTap(null);
+		}
 		else if (control) {
 			// A tap on a working part works it, where it is.
 			if (event.pointerType !== 'mouse' && control.touch) control.touch();

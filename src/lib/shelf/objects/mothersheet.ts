@@ -16,7 +16,7 @@ import {
 import monoton from '@fontsource/monoton/files/monoton-latin-400-normal.woff2?url';
 import mothershipLid from '#lib/assets/mothership-lid.jpg';
 import { catalogue } from '../catalogue.ts';
-import { loadManual, PAGE, printManual } from '../manual.ts';
+import { loadManual, PAGE, printManual, type Patch } from '../manual.ts';
 import { mesh, box, smooth, printed } from '../parts.ts';
 import { FLOOR } from '../rack.ts';
 import type { Placement, Press, Works } from '../types.ts';
@@ -35,6 +35,22 @@ const GAME_AT = { x: -0.02, back: 0.5, yaw: Math.PI / 2 - 0.16 };
 // leaf and the next. It lies in the tray this far above the floor, the top of its pages to the
 // box's back end.
 const MANUAL = { w: 0.44, h: (0.44 * PAGE.H) / PAGE.W, gap: 0.0012, up: 0.0015 + GAME_CARD + GAME_FILL };
+// What it says, and how many leaves that takes: a cover, and one to a page.
+const MANUAL_SAYS = catalogue.find((entry) => entry.id === 'manual')!.manual!;
+const LEAVES = 1 + MANUAL_SAYS.pages.length;
+// A leaf that has been turned is folded right round behind the rest, and it is not creased where
+// it goes round: it stands out past the bound edge in a roll, of this radius for the cover. It
+// leaves the bound edge from behind the leaves that are not turned, heading out and this far
+// (radians) toward the front, so there is a groove between the page and the roll, and the roll
+// comes up about level with the page before it goes round. Each leaf after the cover goes round
+// outside the last, in a roll this much bigger, and all of them about the one middle, so that no
+// two touch. `most` is as far past the bound edge as the roll ever stands, with every leaf that
+// can be turned in it.
+const ROLL = { r: 0.011, more: 0.0008, fore: Math.PI / 3, most: 0 };
+ROLL.most = (ROLL.r + ROLL.more * (LEAVES - 2)) * (1 + Math.sin(ROLL.fore));
+// A press this far in from the bound edge, as a share of the page's width, goes back a page as a
+// press on the roll does: that margin has nothing printed in it, and a finger can miss the roll.
+const GUTTER = 0.05;
 const GAME_PX = 1400; // of a printed face, per world unit
 const GAME_BLACK = '#070708';
 const GAME_GOLD = '#b8a273';
@@ -521,18 +537,39 @@ function gameBox() {
  * manual.ts) and held along their left edges. In the box it lies flat. Out of it, it stands
  * facing out of its group, its middle on the group's origin, and a press on a page turns it:
  * the leaf goes over to the left and on round behind the rest, as a magazine is folded back on
- * itself, so that there is only ever the one page to look at.
+ * itself, so that there is only ever the one page to look at. The leaves that have gone round
+ * show past the bound edge as a roll (see ROLL), and a press on that turns back a page.
  */
 function manual() {
 	const { w, h, gap } = MANUAL;
-	const print = printManual(catalogue.find((entry) => entry.id === 'manual')!.manual!);
+	const print = printManual(MANUAL_SAYS);
 	const count = print.faces.length;
-	const ACROSS = 12;
+	// How many strips a leaf is made of: so many to the part of it that goes round in the roll,
+	// which bends tightly, and so many to the rest.
+	const ROUND = 14;
+	const FLAT = 10;
+	const ACROSS = ROUND + FLAT;
 	// The pages give off a little light of their own once they are out of the box, as the clipping
 	// does (see `lay`).
 	const paper = { roughness: 0.9, emissive: 0xffffff, emissiveIntensity: 0 };
-	const other = printed(print.back);
-	const backs = new MeshStandardMaterial({ ...paper, map: other, emissiveMap: other });
+	// That light is less the more the paper is turned from whoever is looking at it, down to this
+	// share of it edge on. It is nearly all the light there is on a page, so it is what shows the
+	// roll to be round, and a leaf to be going over as it is turned. It falls off faster than
+	// light falling on the paper would: by that, a roll seen from in front is all but flat.
+	const EDGE_ON = 0.12;
+	const sheet = (map: CanvasTexture) => {
+		const material = new MeshStandardMaterial({ ...paper, map, emissiveMap: map });
+		material.onBeforeCompile = (shader) => {
+			shader.fragmentShader = shader.fragmentShader.replace(
+				'#include <emissivemap_fragment>',
+				`#include <emissivemap_fragment>
+	float leafFacing = min( 1.0, 1.05 * abs( dot( normal, normalize( vViewPosition ) ) ) );
+	totalEmissiveRadiance *= mix( ${EDGE_ON.toFixed(3)}, 1.0, leafFacing * leafFacing );`
+			);
+		};
+		return material;
+	};
+	const backs = sheet(printed(print.back));
 	const lit: MeshStandardMaterial[] = [backs];
 
 	const g = new Group();
@@ -542,25 +579,47 @@ function manual() {
 	// the booklet is open at, and how far out of the box it is.
 	let at = 0;
 	let lifted = 0;
-	const turn: Press = (hit) => {
+	/**
+	 * What a press on a page does. On the arrow at its foot that points back (`back`, if it has
+	 * one), or in the margin beside the roll, it goes back a page, and anywhere else on one. The
+	 * cover only opens, and the last page has nothing after it.
+	 */
+	const turn =
+		(back: Patch | undefined): Press =>
+		(hit) => {
+			if (lifted < 1) return false;
+			const on = hit.uv;
+			const arrow = on && back && on.x >= back.u[0] && on.x <= back.u[1] && on.y >= back.v[0] && on.y <= back.v[1];
+			if (at > 0 && on && (arrow || on.x < GUTTER)) at--;
+			else if (at < count - 1) at++;
+			else return false;
+			return true;
+		};
+	/** A press on the back of a leaf, which is what shows in the roll, and of one that is turning. */
+	const unturn: Press = () => {
 		if (lifted < 1) return false;
-		// The left of a page goes back a page, and the rest of it on one. The cover only opens, and
-		// the last page has nothing after it.
-		if (at > 0 && (hit.uv?.x ?? 1) < 0.3) at--;
-		else if (at < count - 1) at++;
-		else return false;
+		if (at > 0) at--;
 		return true;
 	};
 	const leaves = print.faces.map((face, n) => {
+		// How much of the leaf goes round in its roll, once it is turned: half a turn of it, and as
+		// much again as it starts toward the front by. And how far back its bound edge is by then:
+		// behind every leaf that is not turned, and the leaves rolled outside it.
+		const round = (Math.PI + ROLL.fore) * (ROLL.r + ROLL.more * n);
+		const sunk = gap * count + ROLL.more * Math.cos(ROLL.fore) * (count - 2 - n);
+		// How far out from the bound edge each of its points is.
+		const along = Array.from({ length: ACROSS + 1 }, (_, i) =>
+			i <= ROUND ? (round * i) / ROUND : round + ((w - round) * (i - ROUND)) / FLAT
+		);
 		// A strip of points from the bound edge out, top and bottom, and a face of the leaf made on
 		// each side of it: the same triangles, wound the other way for the back.
 		const positions = new Float32BufferAttribute(new Float32Array((ACROSS + 1) * 6), 3);
 		const uvs: number[][] = [[], []];
 		const indices: number[][] = [[], []];
-		for (let i = 0; i <= ACROSS; i++) {
+		for (const out of along) {
 			for (const v of [1, 0]) {
-				uvs[0].push(i / ACROSS, v);
-				uvs[1].push(1 - i / ACROSS, v);
+				uvs[0].push(out / w, v);
+				uvs[1].push(1 - out / w, v);
 			}
 		}
 		for (let i = 0; i < ACROSS; i++) {
@@ -575,8 +634,7 @@ function manual() {
 			geometry.setAttribute('uv', new Float32BufferAttribute(uvs[side], 2));
 			return geometry;
 		});
-		const map = printed(face.canvas);
-		const fronts = new MeshStandardMaterial({ ...paper, map, emissiveMap: map });
+		const fronts = sheet(printed(face.canvas));
 		lit.push(fronts);
 		const front = mesh(sides[0], fronts);
 		const back = mesh(sides[1], backs);
@@ -585,39 +643,58 @@ function manual() {
 		front.castShadow = false;
 		back.castShadow = n === count - 1;
 		front.userData.links = face.links;
-		front.userData.press = turn;
-		// A press on the back of a leaf, which shows only while it is turning, does nothing.
-		back.userData.press = (() => lifted === 1) satisfies Press;
+		front.userData.press = turn(face.back);
+		back.userData.press = unturn;
 		const leaf = new Group();
 		leaf.add(front, back);
 		leaf.position.x = -w / 2;
 		body.add(leaf);
-		return { leaf, positions, sides, n, q: 0 };
+		return { leaf, positions, sides, along, round, sunk, n, q: 0 };
 	});
 	/**
-	 * Put a leaf where it is `q` of the way round. It bends as it goes, its free edge trailing, and
-	 * it moves back as well as round, from its place in the booklet to the same place from the
-	 * back of it.
+	 * Put a leaf where it is `q` of the way round. It swings over on its bound edge, bending as it
+	 * goes, its free edge trailing, until it is heading the way its roll starts out. From there its
+	 * bound edge stays as it is, and sinks to behind the rest, while what is beyond the roll swings
+	 * on round behind them: so the roll is wound up as it goes.
 	 */
 	const fold = (each: (typeof leaves)[number]) => {
 		const q = smooth(0, 1, each.q);
-		const round = q * Math.PI * 2;
+		// Which way the leaf is heading at its bound edge, and beyond its roll.
+		const far = q * Math.PI * 2;
+		const starts = Math.PI - ROLL.fore;
+		const near = Math.min(far, starts);
 		const bend = Math.sin(Math.PI * each.q) * 0.6;
-		for (let i = 0; i <= ACROSS; i++) {
-			const out = i / ACROSS;
-			const angle = round - bend * out ** 1.6;
-			const x = w * out * Math.cos(angle);
-			const z = w * out * Math.sin(angle);
+		// Laid out a strip at a time, each heading the way the leaf does at the middle of it, so
+		// that the leaf is as wide however it is bent.
+		let x = 0;
+		let z = 0;
+		each.along.forEach((out, i) => {
+			if (i) {
+				const from = each.along[i - 1];
+				const mid = (from + out) / 2;
+				const trail = bend * (mid / w) ** 1.6;
+				const angle = near + (far - near) * Math.min(1, mid / each.round) - trail - Math.atan(1.6 * trail);
+				x += (out - from) * Math.cos(angle);
+				z += (out - from) * Math.sin(angle);
+			}
 			each.positions.setXYZ(i * 2, x, h / 2, z);
 			each.positions.setXYZ(i * 2 + 1, x, -h / 2, z);
-		}
+		});
 		each.positions.needsUpdate = true;
 		for (const geometry of each.sides) {
 			geometry.computeVertexNormals();
 			geometry.computeBoundingBox();
 			geometry.computeBoundingSphere();
 		}
-		each.leaf.position.z = -gap * (each.n + q * (2 * (count - each.n) - 1));
+		const down = smooth(starts / (Math.PI * 2), 1, q);
+		each.leaf.position.z = -gap * each.n * (1 - down) - each.sunk * down;
+	};
+	/**
+	 * The booklet is moved over by half of what the roll stands out by, as the cover goes round:
+	 * so the whole of it, roll and all, stays in the middle of where it is held.
+	 */
+	const centre = () => {
+		body.position.x = (ROLL.most / 2) * smooth(0, 1, leaves[0].q);
 	};
 
 	// Lying in the box it faces up, and is as far above its group's origin as it is thick.
@@ -638,6 +715,7 @@ function manual() {
 		body.quaternion.slerpQuaternions(lying.turned, facing, round);
 		body.position.copy(lying.at).multiplyScalar(1 - round);
 		body.position.y += RISE * up * (1 - round);
+		centre();
 		for (const material of lit) material.emissiveIntensity = 0.8 * round;
 	};
 	for (const each of leaves) fold(each);
@@ -665,6 +743,7 @@ function manual() {
 				fold(each);
 				moving = true;
 			}
+			if (moving) centre();
 			return moving;
 		}
 	};
@@ -688,7 +767,8 @@ export const mothersheetPlacements: Placement[] = [
 		...GAME_AT,
 		up: MANUAL.up,
 		rides: 'mothersheet',
-		page: { w: MANUAL.w, h: MANUAL.h },
+		// Held, there is room left beside the page for the roll its turned leaves make.
+		page: { w: MANUAL.w + ROLL.most, h: MANUAL.h },
 		takes: 1,
 		build: manual
 	}
