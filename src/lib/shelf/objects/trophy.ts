@@ -14,6 +14,7 @@ import {
 	Mesh,
 	MeshBasicMaterial,
 	MeshStandardMaterial,
+	PlaneGeometry,
 	RepeatWrapping,
 	SRGBColorSpace,
 	Shape,
@@ -26,7 +27,9 @@ import {
 import { silver, mesh, printed, smooth } from '../parts.ts';
 import type { Placement, Works } from '../types.ts';
 import { plate } from './plate.ts';
+import { handLength, marker } from './skull.ts';
 import { METRE, STACKED } from './tapes.ts';
+import photo from '#lib/assets/trophy/photo.webp';
 
 // It is laid out below at the room's scale, which is two units to the metre, and then made to
 // the scale of the tapes beside it, which is the tape player's and bigger (see tapes.ts): things
@@ -415,9 +418,12 @@ export function shade(reach: number) {
 	return sheet;
 }
 
-// The photograph: a small instant print, taller than it is wide, with a white border that is
-// deepest at the bottom.
-export const PHOTO = { w: 0.108, h: 0.172, thick: 0.001, edge: 0.008, top: 0.01, bottom: 0.03 };
+// The photograph: a wide instant print, wider than it is tall, with a white border that is
+// deepest at the bottom, where it is written on.
+export const PHOTO = { w: 0.15, h: 0.129, thick: 0.001, edge: 0.00675, top: 0.009, bottom: 0.027 };
+// What is written there, in the red marker the clipping under the skull is drawn on with (see
+// skull.ts), and by the same hand: it is this much of the picture's width long.
+const CAPTION = { text: 'My first giant check!', wide: 0.86, tilt: -0.012 };
 // It hangs from the rim by its top edge, and the bowl is fuller than its rim is wide for some way
 // down, so the print lies against the bowl: its foot is this far (radians) in from hanging straight.
 const HANG = Math.min(...bowl.filter((at) => at.y < RIM.y - 0.02).map((at) => Math.atan2(RIM.r - at.x, RIM.y - at.y)));
@@ -427,9 +433,22 @@ const HANG = Math.min(...bowl.filter((at) => at.y < RIM.y - 0.02).map((at) => Ma
 // side at its top. Its two wire handles, this long, lie back along its faces and stand up past it.
 export const CLIP = { w: 0.038, h: 0.022, bite: 0.009, lip: 0.0045, spine: 0.0085, wire: 0.0011, handle: 0.05 };
 
-/** The face of the print. There is no photograph for it yet: a grey sky over grey hills stands in. */
+/** The photograph, once fetched. */
+let picture: HTMLImageElement | undefined;
+
+/** Fetch the photograph. If it cannot be had, the print is grey where it would be. */
+export async function loadPhotograph() {
+	const fetched = Object.assign(new Image(), { src: photo });
+	await fetched.decode();
+	picture = fetched;
+}
+
+/**
+ * The face of the print: the team with the plaque and the cheque (made by
+ * model-originals/trophy/photo/make.cjs, which cuts it to the shape it has here).
+ */
 export function photograph() {
-	const PX = 2600; // per world unit
+	const PX = 7500; // per world unit: it is looked at closely when the trophy is held
 	const canvas = document.createElement('canvas');
 	canvas.width = Math.round(PHOTO.w * PX);
 	canvas.height = Math.round(PHOTO.h * PX);
@@ -440,35 +459,46 @@ export function photograph() {
 	const y = PHOTO.top * PX;
 	const w = canvas.width - 2 * x;
 	const h = canvas.height - y - PHOTO.bottom * PX;
-	const sky = c.createLinearGradient(0, y, 0, y + h);
-	sky.addColorStop(0, '#8d8c8a');
-	sky.addColorStop(1, '#b9b7b2');
-	c.fillStyle = sky;
-	c.fillRect(x, y, w, h);
-	c.save();
-	c.beginPath();
-	c.rect(x, y, w, h);
-	c.clip();
-	c.fillStyle = '#d6d4ce';
-	c.beginPath();
-	c.arc(x + w * 0.7, y + h * 0.3, w * 0.09, 0, Math.PI * 2);
-	c.fill();
-	c.fillStyle = '#6f6e6d';
-	c.beginPath();
-	c.moveTo(x, y + h);
-	for (const [across, down] of [
-		[0, 0.72],
-		[0.3, 0.5],
-		[0.55, 0.74],
-		[0.72, 0.62],
-		[1, 0.8],
-		[1, 1]
-	]) {
-		c.lineTo(x + w * across, y + h * down);
+	if (picture) c.drawImage(picture, x, y, w, h);
+	else {
+		c.fillStyle = '#a3a19d';
+		c.fillRect(x, y, w, h);
 	}
-	c.fill();
-	c.restore();
+	// The caption, across the middle of the bottom border: its small letters' tails hang below
+	// the line it stands on, so that line is above the border's middle by less than half a capital.
+	const high = (CAPTION.wide * w) / handLength(CAPTION.text);
+	const at: [number, number] = [x + (w * (1 - CAPTION.wide)) / 2, y + h + (PHOTO.bottom * PX) / 2 + high * 0.38];
+	marker(c, high * 0.15, [{ word: { text: CAPTION.text, at, high, tilt: CAPTION.tilt } }]);
 	return printed(canvas);
+}
+
+// The pouch the developer was in is sealed inside the print's bottom border, and the whole of
+// that border is thicker for it, from one edge of the print to the other and down to its foot:
+// by `high`, which the face comes up to over `ramp`, starting `under` below the picture.
+const POUCH = { high: 0.0011, under: 0.0015, ramp: 0.004 };
+
+/**
+ * The face of the print, as a sheet of its own to lie on the front of the card (which is
+ * PHOTO.thick thick, and is to be made of `paper`, plain): flat over the picture, and stood
+ * forward over the pouch, with the card that much thicker under it, which shows at the print's
+ * edges. Its middle is the print's, and it faces +z.
+ */
+export function printFace(material: Material, paper: Material) {
+	const { high, under, ramp } = POUCH;
+	const flat = new PlaneGeometry(PHOTO.w, PHOTO.h, 1, 160);
+	const at = flat.getAttribute('position');
+	for (let i = 0; i < at.count; i++) {
+		// Up from the print's foot.
+		const y = at.getY(i) + PHOTO.h / 2;
+		at.setZ(i, high * smooth(under, under + ramp, PHOTO.bottom - y));
+	}
+	flat.computeVertexNormals();
+	const face = mesh(flat, material, 0, 0, PHOTO.thick / 2 + 0.00008);
+	face.castShadow = false;
+	// The thicker card, up to the middle of where the face comes down to the picture.
+	const tall = PHOTO.bottom - under - ramp / 2;
+	face.add(mesh(new BoxGeometry(PHOTO.w, tall, high), paper, 0, -PHOTO.h / 2 + tall / 2, high / 2 - 0.00004));
+	return face;
 }
 
 /**
@@ -637,8 +667,9 @@ export async function loadTrophyOption() {
 
 // It stands at the right-hand end of the shelf, where the books were, as far along as the
 // tray's side lets its plinth go, and square to the shelf. The two tapes lie in front of it (see
-// tapes.ts), which hides its plinth and leaves the cup standing over them, so it is as far back
-// as clears them and no further: what is further back is further behind the skull's frill.
+// tapes.ts) and a little to its left, which hides most of its plinth and leaves the right-hand
+// end of that showing round them, so it is as far back as clears them and no further: what is
+// further back is further behind the skull's frill.
 const TROPHY_AT = { x: 0.385, back: 0.571, yaw: 0 };
 
 export const trophyPlacement: Placement = {

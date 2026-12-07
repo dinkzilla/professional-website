@@ -10,7 +10,7 @@ import { loadDominic } from './objects/dominic.ts';
 import { loadClipping, loadSkull, skullPlacements } from './objects/skull.ts';
 import { loadTapes, tapePlacements } from './objects/tapes.ts';
 import { loadPlate } from './objects/plate.ts';
-import { loadTrophyOption, trophyOption, trophyPlacement } from './objects/trophy.ts';
+import { loadPhotograph, loadTrophyOption, trophyOption, trophyPlacement } from './objects/trophy.ts';
 import { build as crystalTrophy } from './objects/trophy-options/crystal.ts';
 import { tvPlacement, videoModulePlacement } from './objects/video.ts';
 import { tiePlacement } from './tie.ts';
@@ -26,7 +26,7 @@ export { braided, screw } from './parts.ts';
  * built. Whatever cannot be had is done without.
  */
 export async function loadPrinting() {
-	await Promise.allSettled([loadGame(), loadClipping(), loadFliers(), loadPlate(), loadTapes(), loadTrophyOption()]);
+	await Promise.allSettled([loadGame(), loadClipping(), loadFliers(), loadPlate(), loadTapes(), loadPhotograph(), loadTrophyOption()]);
 }
 
 /**

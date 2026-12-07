@@ -712,9 +712,9 @@ const CARDS: Card[] = [
 ];
 // They lie at the front of the shelf, spines to the front, with the trophy standing behind
 // them (see trophy.ts): each is a little askew, and neither is square to the other. They are as
-// far along as puts them under the trophy as the rack is seen, which is from its left, so what
-// stands further back looks to be further to the left than it is.
-const STACK = { x: 0.31, back: 0.179 };
+// far to the left as the skull's jaw lets them go, which leaves the right-hand end of the
+// trophy's base, and of the plate on it, showing round the end of them.
+const STACK = { x: 0.21, back: 0.179 };
 const ASKEW = [
 	{ x: 0, back: 0, yaw: 0.05 },
 	{ x: 0.006, back: 0.008, yaw: -0.06 }

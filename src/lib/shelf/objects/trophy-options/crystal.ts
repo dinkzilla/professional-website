@@ -21,7 +21,7 @@ import {
 import { mesh, smooth } from '../../parts.ts';
 import type { Works } from '../../types.ts';
 import { plate } from '../plate.ts';
-import { PHOTO, SCALE, binderClip, photograph, surroundings } from '../trophy.ts';
+import { PHOTO, SCALE, binderClip, photograph, printFace, surroundings } from '../trophy.ts';
 
 // The kind of award that is ordered from a catalogue and comes in a box lined with satin: a slab
 // of K9 crystal, this wide and this tall, and this thick, its top cut on a slant that `drop`s
@@ -46,7 +46,7 @@ const SLAB_Z = BASE.front - leant - 0.031;
 // (radians), since nobody clips a thing on quite straight. The clip is on the slab's edge this far
 // above the base. It is a small clip, and the glass is no thicker than a small one opens to: its
 // lips are as far apart as the glass and the print are thick.
-const CLIPPED = { in: 0.001, up: 0.014, tilt: 0.015, clip: 0.135 };
+const CLIPPED = { in: 0.001, up: 0.03, tilt: 0.14, clip: 0.11 };
 const SMALL_CLIP = {
 	w: 0.03,
 	h: 0.017,
@@ -145,7 +145,8 @@ const MOON = { x: -0.024, y: 0.22, r: 0.034 };
  * there are, in its transparency, and grained, which is how it looks close to. The moon is etched
  * as a ball: more of it toward its edge, which is where the eye looks through more of the ball. On
  * it are its seas, where there is less, and its craters. A rocket climbs to it from the lower
- * left, on a dotted line, among a few stars.
+ * right, on a dotted line, among a few stars: it is beside the moon, to the right of it, where it
+ * shows over the top of the photograph.
  */
 function etching() {
 	const PX = 6000; // per unit
@@ -243,11 +244,11 @@ function etching() {
 	c.arc(mx, my, R, 0, Math.PI * 2);
 	c.stroke();
 
-	// The rocket's path: a curve up from the lower left, toward the moon's lower edge. The rocket
-	// is most of the way along it, and the path behind it is dotted.
-	const from = new Vector2(X(-0.044), Y(0.045));
-	const bend = new Vector2(X(-0.05), Y(0.11));
-	const to = new Vector2(X(MOON.x - 0.02), Y(MOON.y - MOON.r - 0.006));
+	// The rocket's path: a curve up from the lower right, round toward the moon's right-hand edge.
+	// The rocket is most of the way along it, and the path behind it is dotted.
+	const from = new Vector2(X(0.05), Y(0.06));
+	const bend = new Vector2(X(0.058), Y(0.195));
+	const to = new Vector2(X(MOON.x + MOON.r + 0.006), Y(MOON.y + 0.004));
 	const point = (t: number) =>
 		new Vector2(
 			(1 - t) ** 2 * from.x + 2 * (1 - t) * t * bend.x + t ** 2 * to.x,
@@ -300,9 +301,9 @@ function etching() {
 	c.restore();
 	// A few stars: four points each.
 	for (const [x, y, size] of [
-		[0.038, 0.215, 1],
+		[0.012, 0.178, 0.8],
 		[0.046, 0.14, 0.6],
-		[0.05, 0.196, 0.7],
+		[0.05, 0.224, 0.6],
 		[0.024, 0.1, 0.5],
 		[-0.035, 0.155, 0.45]
 	]) {
@@ -467,12 +468,14 @@ export function build() {
 	const face = new MeshStandardMaterial({ map: photograph(), roughness: 0.4 });
 	const print = mesh(
 		new BoxGeometry(PHOTO.w, PHOTO.h, PHOTO.thick),
-		[paper, paper, paper, paper, face, paper],
+		paper,
 		SLAB.w / 2 - CLIPPED.in - PHOTO.w / 2,
 		BASE.h + CLIPPED.up + PHOTO.h / 2,
 		SLAB_Z + SLAB.thick / 2 + PHOTO.thick / 2 + 0.0002
 	);
 	print.rotation.z = CLIPPED.tilt;
+	// Its face is a sheet of its own, which stands forward over the pouch in its bottom border.
+	print.add(printFace(face, paper));
 	g.add(print);
 	// The clip's body is sprung steel under its blue lacquer, and has the sheen of it: it is given
 	// the room to reflect, as the glass is, which costs nothing more to draw.

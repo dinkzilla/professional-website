@@ -375,18 +375,197 @@ const HAND: Record<string, { w: number; strokes: Point[][] }> = {
 				[0.44, 1]
 			]
 		]
+	},
+	// The rest of the small letters that the trophy's photograph is written on with (see trophy.ts).
+	y: {
+		w: 0.4,
+		strokes: [
+			[
+				[0.02, 0.46],
+				[0.2, 0.98]
+			],
+			[
+				[0.4, 0.46],
+				[0.2, 0.98],
+				[0.06, 1.42]
+			]
+		]
+	},
+	f: {
+		w: 0.36,
+		strokes: [
+			[
+				[0.36, 0.08],
+				[0.24, 0],
+				[0.14, 0.1],
+				[0.12, 1]
+			],
+			[
+				[0, 0.48],
+				[0.32, 0.46]
+			]
+		]
+	},
+	r: {
+		w: 0.32,
+		strokes: [
+			[
+				[0.04, 0.46],
+				[0.03, 1]
+			],
+			[
+				[0.04, 0.62],
+				[0.16, 0.48],
+				[0.32, 0.5]
+			]
+		]
+	},
+	s: {
+		w: 0.34,
+		strokes: [
+			[
+				[0.32, 0.5],
+				[0.18, 0.45],
+				[0.04, 0.55],
+				[0.1, 0.7],
+				[0.28, 0.78],
+				[0.32, 0.9],
+				[0.18, 1],
+				[0, 0.94]
+			]
+		]
+	},
+	t: {
+		w: 0.34,
+		strokes: [
+			[
+				[0.14, 0.12],
+				[0.13, 0.9],
+				[0.2, 1],
+				[0.32, 0.96]
+			],
+			[
+				[0, 0.46],
+				[0.32, 0.44]
+			]
+		]
+	},
+	g: {
+		w: 0.42,
+		strokes: [
+			[
+				[0.38, 0.52],
+				[0.2, 0.46],
+				[0.04, 0.6],
+				[0.04, 0.86],
+				[0.18, 0.98],
+				[0.36, 0.88],
+				[0.38, 0.48],
+				[0.38, 1.3],
+				[0.22, 1.44],
+				[0.04, 1.36]
+			]
+		]
+	},
+	a: {
+		w: 0.42,
+		strokes: [
+			[
+				[0.36, 0.54],
+				[0.2, 0.46],
+				[0.04, 0.6],
+				[0.03, 0.86],
+				[0.16, 0.99],
+				[0.34, 0.88],
+				[0.37, 0.47],
+				[0.38, 0.92],
+				[0.44, 1]
+			]
+		]
+	},
+	n: {
+		w: 0.4,
+		strokes: [
+			[
+				[0.04, 0.46],
+				[0.03, 1]
+			],
+			[
+				[0.04, 0.64],
+				[0.18, 0.48],
+				[0.32, 0.5],
+				[0.38, 0.64],
+				[0.38, 1]
+			]
+		]
+	},
+	c: {
+		w: 0.36,
+		strokes: [
+			[
+				[0.34, 0.54],
+				[0.2, 0.46],
+				[0.05, 0.58],
+				[0.02, 0.82],
+				[0.12, 0.98],
+				[0.26, 1],
+				[0.36, 0.92]
+			]
+		]
+	},
+	h: {
+		w: 0.4,
+		strokes: [
+			[
+				[0.05, 0.02],
+				[0.03, 1]
+			],
+			[
+				[0.04, 0.66],
+				[0.18, 0.5],
+				[0.32, 0.52],
+				[0.37, 0.66],
+				[0.38, 1]
+			]
+		]
+	},
+	e: {
+		w: 0.4,
+		strokes: [
+			[
+				[0.04, 0.74],
+				[0.36, 0.7],
+				[0.34, 0.54],
+				[0.2, 0.46],
+				[0.06, 0.56],
+				[0.02, 0.8],
+				[0.12, 0.97],
+				[0.28, 1],
+				[0.38, 0.92]
+			]
+		]
 	}
 };
+// Between one letter and the next, and between one word and the next, in capitals' heights.
+const GAP = 0.24;
+const SPACE = 0.45;
+
+/** How long a line of that hand is, in capitals' heights. */
+export function handLength(text: string) {
+	let along = 0;
+	for (const letter of text) along += letter === ' ' ? SPACE : HAND[letter] ? HAND[letter].w + GAP : 0;
+	return along - GAP;
+}
 
 /**
- * Draw the MARKS with a pen `pen` wide, onto a photograph whose pixels are the units that are
- * set. The hand is not steady, but it is the same hand every time.
+ * Draw the MARKS, or whatever others are given, with a pen `pen` wide, onto a photograph whose
+ * pixels are the units that are set. The hand is not steady, but it is the same hand every time.
  */
-function marker(c: CanvasRenderingContext2D, pen: number) {
+export function marker(c: CanvasRenderingContext2D, pen: number, marks = MARKS) {
 	let seed = 29;
 	const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 	const strokes: Point[][] = [];
-	for (const { ring, arrow, word } of MARKS) {
+	for (const { ring, arrow, word } of marks) {
 		if (ring) {
 			// Round a little more than once, leaning, and wider as it goes: the end of it misses
 			// the start.
@@ -437,6 +616,7 @@ function marker(c: CanvasRenderingContext2D, pen: number) {
 		let along = 0;
 		let under = word.under ?? 0;
 		for (const letter of text) {
+			if (letter === ' ') along += SPACE;
 			const glyph = HAND[letter];
 			if (!glyph) continue;
 			const drop = (random() - 0.5) * 0.08;
@@ -447,12 +627,12 @@ function marker(c: CanvasRenderingContext2D, pen: number) {
 					)
 				);
 			}
-			along += glyph.w + 0.24;
+			along += glyph.w + GAP;
 			// Under the last of the letters that are underlined, and well clear of them, the line:
 			// there, back and there again without the pen being lifted, and far enough apart to
 			// tell one from the next.
 			if (--under === 0) {
-				const end = along - 0.24;
+				const end = along - GAP;
 				strokes.push(
 					[
 						[-0.05, 0.36],
