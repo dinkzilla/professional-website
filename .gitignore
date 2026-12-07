@@ -17,6 +17,10 @@ node_modules
 # The ones picked are in src/lib/assets/fliers.
 /flier-candidates
 
+# The tapes' art as it came, and the script that makes the cases' cards from it. The versions made
+# from them for the site are in src/lib/assets/tapes.
+/tape-originals
+
 # OS
 .DS_Store
 Thumbs.db

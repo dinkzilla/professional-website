@@ -10,40 +10,99 @@
 // each other's cases. A press on an empty case takes the cassette out of the player and puts it in
 // that case.
 
-import { BoxGeometry, Group, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three';
+import { BoxGeometry, CatmullRomCurve3, Group, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three';
 import { catalogue } from '../catalogue.ts';
 import { box, dark, mesh, printed } from '../parts.ts';
 import type { Placement, Works } from '../types.ts';
+// The cards' pictures, made from the originals by tape-originals/make.cjs: each cover upright, and
+// the one spine there is a picture of, upright as well, as long as the cover is tall.
+import sigilCover from '#lib/assets/tapes/sigil-cover.webp';
+import sigilSpine from '#lib/assets/tapes/sigil-spine.webp';
+import yuleCover from '#lib/assets/tapes/yule-cover.webp';
+import sansitaSwashed from '@fontsource-variable/sansita-swashed/files/sansita-swashed-latin-wght-normal.woff2?url';
+
+// The typeface Yule Swoon's spine is lettered in.
+const SWASHED = 'Tape Sansita Swashed';
 
 // The tapes are made to the scale of the player in the rack below them (see cassette.ts), which
 // is bigger than the room's: a cassette is 100 mm by 64, and it has to fill that player's door,
 // which makes a metre this many units.
 export const METRE = 2.89;
-// A cassette's case as it lies on its back, which is 109 mm by 70 by 17: this long, this far from
-// its spine to the edge it opens at, and this thick. It is clear, and its plastic is this thick.
-// Inside is the card, which is the cover under the lid and folds round to be the spine, and the
-// cassette under that.
-const CASE = { long: 0.109 * METRE, short: 0.07 * METRE, thick: 0.017 * METRE, shell: 0.0015 * METRE };
-/** The cassette itself: 100 mm by 63, and 12 thick. */
-export const CASSETTE = { long: 0.1 * METRE, short: 0.063 * METRE, thick: 0.012 * METRE };
+// A cassette's case as it lies on its back: this long, this far from its spine to the edge it
+// opens at, and this thick. It is clear, and its plastic is this thick. Inside is the card, which
+// is the cover under the lid and folds round to be the spine, and the cassette under that, which
+// it fits closely, as a real one does: half a millimetre to spare at its ends and over it, and
+// three quarters at its sides. With room to spare, the eye goes past the cassette through the
+// clear plastic, and the case looks empty.
+// Both are made this much bigger than that, case and cassette alike, to be seen better.
+const SIZE = 1.1;
+const CASE = { long: 0.104, short: 0.0675, thick: 0.016, shell: 0.0015 };
+for (const key of ['long', 'short', 'thick', 'shell'] as const) CASE[key] *= METRE * SIZE;
+/** The cassette itself: 100 mm by 63, and 12 thick, made as much bigger as its case is. */
+export const CASSETTE = { long: 0.1 * METRE * SIZE, short: 0.063 * METRE * SIZE, thick: 0.012 * METRE * SIZE };
 const CARD = 0.0005; // the card's thickness
 const PX = 2400; // of a printed panel, per world unit
 const clear = new MeshStandardMaterial({ color: 0xf2f6f7, roughness: 0.08, transparent: true, opacity: 0.2 });
 const lettered = (px: number) => `600 ${px}px system-ui, sans-serif`;
 
-/** A panel of the card, `w` by `h` (world units), as a material, with whatever `print` draws on it. */
-function panel(w: number, h: number, print: (c: CanvasRenderingContext2D, W: number, H: number) => void) {
+/**
+ * A panel of the card, `w` by `h` (world units), as a material, with whatever `print` draws on it,
+ * at `px` to the unit.
+ */
+function panel(w: number, h: number, print: (c: CanvasRenderingContext2D, W: number, H: number) => void, px = PX) {
 	const canvas = document.createElement('canvas');
-	canvas.width = Math.round(w * PX);
-	canvas.height = Math.round(h * PX);
+	canvas.width = Math.round(w * px);
+	canvas.height = Math.round(h * px);
 	print(canvas.getContext('2d')!, canvas.width, canvas.height);
 	return new MeshStandardMaterial({ map: printed(canvas), roughness: 0.75 });
 }
 
 interface Card {
+	/** The sticker on the cassette: its ground, its lettering, and a band of colour. */
 	ground: string;
 	ink: string;
 	block: string;
+	/** The cassette's plastic. */
+	shell: string;
+	/**
+	 * The case's card: the picture on its cover, and on its spine if there is one; where there is
+	 * not, its name in `ink` on `ground`. `inside` is the colour of the card's back.
+	 */
+	cover: string;
+	spine?: string;
+	name: string;
+	card: { ground: string; ink: string; inside: string; face?: string };
+}
+
+/** The cards' pictures, once fetched. */
+const pictures = new Map<string, HTMLImageElement>();
+
+/** Fetch the cards' pictures. Whatever cannot be had is done without: a block of colour stands in. */
+export async function loadTapes() {
+	const face = new FontFace(SWASHED, `url(${sansitaSwashed})`, { weight: '300 900' });
+	const lettering = face.load().then((loaded) => void document.fonts.add(loaded));
+	const urls = CARDS.flatMap((card) => [card.cover, card.spine ?? []].flat());
+	await Promise.allSettled([
+		lettering,
+		...urls.map((url) => {
+			const picture = Object.assign(new Image(), { src: url });
+			return picture.decode().then(() => pictures.set(url, picture));
+		})
+	]);
+}
+
+/**
+ * Draw an upright picture on a panel that lies along the case, its top to the left, as the cover
+ * and spine are both read. A picture that is wider than it is tall was made lying along the case
+ * already, and is drawn as it is.
+ */
+function along(c: CanvasRenderingContext2D, W: number, H: number, picture: HTMLImageElement) {
+	if (picture.naturalWidth > picture.naturalHeight) return c.drawImage(picture, 0, 0, W, H);
+	c.save();
+	c.translate(0, H);
+	c.rotate(-Math.PI / 2);
+	c.drawImage(picture, 0, 0, H, W);
+	c.restore();
 }
 
 /**
@@ -54,10 +113,10 @@ interface Card {
 function cassette(title: string, card: Card) {
 	const label = panel(CASSETTE.long, CASSETTE.short, (c, W, H) => {
 		// The top of the label is the far edge from the tape's.
-		c.fillStyle = '#1b1b1d';
+		c.fillStyle = card.shell;
 		c.fillRect(0, 0, W, H);
 		// Where the heads go in, along the bottom: a step in the shell, with a hole each side.
-		c.fillStyle = '#2b2b2f';
+		c.fillStyle = 'rgba(0, 0, 0, 0.2)';
 		c.beginPath();
 		c.moveTo(W * 0.22, H);
 		c.lineTo(W * 0.26, H * 0.74);
@@ -106,8 +165,9 @@ function cassette(title: string, card: Card) {
 			c.fill();
 		}
 	});
+	const plastic = new MeshStandardMaterial({ color: card.shell, roughness: 0.45 });
 	const g = new Group();
-	g.add(mesh(new BoxGeometry(CASSETTE.long, CASSETTE.thick, CASSETTE.short), [dark, dark, label, dark, dark, dark]));
+	g.add(mesh(new BoxGeometry(CASSETTE.long, CASSETTE.thick, CASSETTE.short), [plastic, plastic, label, plastic, plastic, plastic]));
 	return g;
 }
 
@@ -115,11 +175,16 @@ function cassette(title: string, card: Card) {
 
 /** One of the cases, as the moves need it. */
 interface Case {
+	/** The case itself, which what comes out of it goes round. */
+	group: Group;
 	/** Its lid's hinge: turned about x to open it. */
 	lid: Group;
-	/** Where a cassette lies in it, and where one is held up over it, on its way in or out. */
+	/**
+	 * Where a cassette is in it, which is in the lid, and where one is once it has been slid out of
+	 * the open lid, past its free edge, on its way in or out.
+	 */
 	slot: Object3D;
-	above: Object3D;
+	out: Object3D;
 	/** The cassette in it, if there is one. */
 	holds?: Object3D;
 	/** How far it is from where it is kept (0) to being held (1). */
@@ -141,7 +206,9 @@ const player: {
 } = {};
 const cases: Case[] = [];
 
-const LID_OPEN = 1.9; // radians
+// A case opens as far as stands its lid square to it, and a little past: the cassette, which is held
+// in the lid, comes up with it, out of the tray.
+const LID_OPEN = 1.65; // radians
 const DOOR_OPEN = 0.45;
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -192,6 +259,51 @@ function move(tape: Object3D, to: Object3D, takes: number) {
 		const turned = tape.quaternion.clone();
 		start(tape, takes, (e) => {
 			tape.position.lerpVectors(from, HOME, e);
+			tape.quaternion.slerpQuaternions(turned, SQUARE, e);
+		});
+	};
+}
+
+const DOWN = new Vector3(0, -1, 0);
+// The ways out past the case's edges, in its own frame: its ends, its free edge, and its spine.
+const EDGES = [new Vector3(1, 0, 0), new Vector3(-1, 0, 0), new Vector3(0, 0, -1), new Vector3(0, 0, 1)];
+const way = new CatmullRomCurve3([new Vector3(), new Vector3(), new Vector3(), new Vector3()], false, 'centripetal');
+const seen = new Vector3();
+
+/**
+ * Fly a cassette between a case and the player, either way, as `move` does, but round the case:
+ * the player is behind it and below it, and a straight line would go through it, or through its
+ * open lid, which stands out from it toward the viewer. The way keeps in front of the case (the
+ * side its cover is on, which is to the viewer), high enough to clear the lid, until it is past
+ * whichever edge of the case is lowest; then it goes round behind it, and so to the player.
+ */
+function fly(tape: Object3D, to: Object3D, takes: number, around: Object3D, toCase: boolean) {
+	return () => {
+		to.attach(tape);
+		const { item, press } = to.userData;
+		tape.traverse((o) => {
+			o.userData.item = item;
+			o.userData.press = press;
+		});
+		const turned = tape.quaternion.clone();
+		around.updateWorldMatrix(true, false);
+		// The edge that is lowest as the case is held.
+		const down = DOWN.clone().transformDirection(around.matrixWorld.clone().invert());
+		const edge = EDGES.reduce((best, e) => (e.dot(down) > best.dot(down) ? e : best));
+		// Far enough past it for the cassette, whichever way it is turned.
+		const clear = Math.hypot(CASSETTE.long, CASSETTE.short) / 2 + 0.03;
+		const past = (edge.x ? CASE.long : CASE.short) / 2 + clear;
+		const front = around.localToWorld(edge.clone().multiplyScalar(past).setY(CASE.short + clear));
+		const behind = around.localToWorld(edge.clone().multiplyScalar(past).setY(-clear));
+		const [first, second] = toCase ? [behind, front] : [front, behind];
+		const from = tape.getWorldPosition(new Vector3());
+		start(tape, takes, (e) => {
+			to.updateWorldMatrix(true, false);
+			way.points[0].copy(from);
+			way.points[1].copy(first);
+			way.points[2].copy(second);
+			to.getWorldPosition(way.points[3]);
+			tape.position.copy(to.worldToLocal(way.getPoint(e, seen)));
 			tape.quaternion.slerpQuaternions(turned, SQUARE, e);
 		});
 	};
@@ -248,39 +360,40 @@ function press(held: Case): boolean {
 	const plan: Step[] = [];
 	const at = (time: number, go: () => void) => plan.push({ at: time, go });
 	let end: number;
-	at(0, swing(held.lid, LID_OPEN, 0.35));
+	const box = held.group;
+	at(0, swing(held.lid, LID_OPEN, 0.45));
 	if (coming && !going) {
 		// Out of the case and into the player.
-		at(0.25, swing(door, DOOR_OPEN, 0.3));
-		at(0.3, move(coming, held.above, 0.35));
-		at(0.65, move(coming, mouth, 0.8));
-		at(1.45, move(coming, seat, 0.3));
-		at(1.45, swing(held.lid, 0, 0.3));
-		at(1.75, swing(door, 0, 0.3));
-		end = 2.05;
+		at(0.45, move(coming, held.out, 0.3));
+		at(0.5, swing(door, DOOR_OPEN, 0.3));
+		at(0.75, fly(coming, mouth, 1.1, box, false));
+		at(1.85, move(coming, seat, 0.3));
+		at(1.85, swing(held.lid, 0, 0.35));
+		at(2.15, swing(door, 0, 0.3));
+		end = 2.45;
 	} else if (going && !coming) {
 		// Out of the player and into the case.
 		at(0, swing(door, DOOR_OPEN, 0.3));
 		at(0.3, move(going, mouth, 0.3));
-		at(0.6, move(going, held.above, 0.8));
+		at(0.6, fly(going, held.out, 1.1, box, true));
 		at(0.6, swing(door, 0, 0.3));
-		at(1.4, move(going, held.slot, 0.35));
-		at(1.75, swing(held.lid, 0, 0.3));
-		end = 2.05;
+		at(1.7, move(going, held.slot, 0.3));
+		at(2, swing(held.lid, 0, 0.35));
+		end = 2.35;
 	} else {
 		// The one in the player comes out and waits; the one in the case goes in; and the one that
 		// came out goes into the case.
 		at(0, swing(door, DOOR_OPEN, 0.3));
 		at(0.3, move(going!, mouth, 0.3));
 		at(0.6, move(going!, aside, 0.45));
-		at(0.6, move(coming!, held.above, 0.35));
-		at(1.05, move(coming!, mouth, 0.8));
-		at(1.85, move(coming!, seat, 0.3));
-		at(1.85, move(going!, held.above, 0.8));
-		at(2.15, swing(door, 0, 0.3));
-		at(2.65, move(going!, held.slot, 0.35));
-		at(3, swing(held.lid, 0, 0.3));
-		end = 3.3;
+		at(0.45, move(coming!, held.out, 0.3));
+		at(1.05, fly(coming!, mouth, 1.1, box, false));
+		at(2.15, move(coming!, seat, 0.3));
+		at(2.15, fly(going!, held.out, 1.1, box, true));
+		at(2.45, swing(door, 0, 0.3));
+		at(3.25, move(going!, held.slot, 0.3));
+		at(3.55, swing(held.lid, 0, 0.35));
+		end = 3.9;
 	}
 	at(end, () => (finished = held));
 	held.holds = going;
@@ -334,42 +447,57 @@ export const deckWorks: Works = {
 
 /**
  * A cassette's case, with its cassette in it, lying on its back with its spine to the front, as a
- * book would with its title the right way up: the top of its cover is to the left. There is
- * nothing to print on its card yet: a block of colour stands in for the cover's picture, with the
- * tape's name under it, and the name is on the spine. The lid is the top and the spine, and it is
- * hinged along the bottom of the spine.
+ * book would with its title the right way up: the top of its cover is to the left. Its card has
+ * the tape's picture on its cover, and its name, or its own picture of it, on the spine. It opens
+ * as a real one does: the lid is the top and the spine, hinged along the bottom of the spine, and
+ * the cassette is held in the lid, under the cover, so that opening the case stands the cassette
+ * up out of the tray, to be slid out past the lid's free edge.
  */
 function tape(index: number, title: string, card: Card) {
 	return () => {
 		const g = new Group();
 		const { long: L, short: S, thick: T, shell: E } = CASE;
 		const w = L - 2 * E;
-		const cover = panel(w, S - 2 * E, (c, W, H) => {
-			// Drawn as it is read, upright, and turned to lie along the case.
-			c.translate(0, H);
-			c.rotate(-Math.PI / 2);
-			const edge = H * 0.1;
-			c.fillStyle = card.ground;
-			c.fillRect(0, 0, H, W);
-			c.fillStyle = card.block;
-			c.fillRect(edge, edge, H - 2 * edge, H - 2 * edge);
-			c.fillStyle = card.ink;
-			c.font = lettered(H * 0.13);
-			c.textBaseline = 'top';
-			c.fillText(title, edge, H + edge * 0.4);
-			c.fillRect(edge, W - edge - H * 0.012, H - 2 * edge, H * 0.012);
-		});
-		const spine = panel(w, T - 2 * E, (c, W, H) => {
-			c.fillStyle = card.ground;
-			c.fillRect(0, 0, W, H);
-			c.fillStyle = card.ink;
-			c.font = lettered(H * 0.5);
-			c.textBaseline = 'middle';
-			c.fillText(title, H * 0.6, H / 2);
-			c.fillStyle = card.block;
-			c.fillRect(W - H * 1.6, H * 0.25, H, H * 0.5);
-		});
-		const inside = new MeshStandardMaterial({ color: card.ground, roughness: 0.75 });
+		// The pictures are printed as sharp as they were made, along the case.
+		const front = pictures.get(card.cover);
+		const cover = panel(
+			w,
+			S - 2 * E,
+			(c, W, H) => {
+				if (front) return along(c, W, H, front);
+				// Without its picture, a block of colour stands in for it, with the tape's name under it.
+				c.translate(0, H);
+				c.rotate(-Math.PI / 2);
+				const edge = H * 0.1;
+				c.fillStyle = card.card.ground;
+				c.fillRect(0, 0, H, W);
+				c.fillStyle = card.block;
+				c.fillRect(edge, edge, H - 2 * edge, H - 2 * edge);
+				c.fillStyle = card.card.ink;
+				c.font = lettered(H * 0.13);
+				c.textBaseline = 'top';
+				c.fillText(card.name, edge, H + edge * 0.4);
+			},
+			front ? Math.max(front.naturalWidth, front.naturalHeight) / w : PX
+		);
+		const back = card.spine ? pictures.get(card.spine) : undefined;
+		const spine = panel(
+			w,
+			T - 2 * E,
+			(c, W, H) => {
+				if (back) return along(c, W, H, back);
+				// The name in the middle of it, as big and as bold as fits.
+				c.fillStyle = card.card.ground;
+				c.fillRect(0, 0, W, H);
+				c.fillStyle = card.card.ink;
+				c.font = `800 ${H * 0.66}px ${card.card.face ? `'${card.card.face}', ` : ''}system-ui, sans-serif`;
+				c.textAlign = 'center';
+				c.textBaseline = 'middle';
+				c.fillText(card.name, W / 2, H * 0.53, W - 2 * H);
+			},
+			back ? back.naturalHeight / w : front ? Math.max(front.naturalWidth, front.naturalHeight) / w : PX
+		);
+		const inside = new MeshStandardMaterial({ color: card.card.inside, roughness: 0.75 });
 
 		// The clear plastic casts no shadow of its own: what is in it does.
 		const plastic = (part: Object3D) => {
@@ -390,13 +518,15 @@ function tape(index: number, title: string, card: Card) {
 		lid.add(mesh(new BoxGeometry(w, T - 2 * E, CARD), [inside, inside, inside, inside, spine, inside], 0, T / 2, -E - CARD / 2));
 		g.add(lid);
 
+		// The cassette lies on the bottom of the tray, under the cover, its label to it and the edge
+		// its tape shows at to the hinge, in the lid's own frame (whose origin is the hinge).
 		const slot = new Object3D();
-		slot.position.set(0, E + CASSETTE.thick / 2 + 0.0005, 0);
-		const above = new Object3D();
-		above.position.set(0, slot.position.y + T + 0.04, 0);
-		g.add(slot, above);
+		slot.position.set(0, E + CASSETTE.thick / 2 + 0.0003, -S / 2);
+		const out = new Object3D();
+		out.position.copy(slot.position).setZ(-S / 2 - CASSETTE.short - 0.03);
+		lid.add(slot, out);
 
-		const held: Case = { lid, slot, above, lifted: 0 };
+		const held: Case = { group: g, lid, slot, out, lifted: 0 };
 		cases[index] = held;
 		// A press on any of it, or on what is in it, is a press on the case.
 		const pressed = () => press(held);
@@ -427,10 +557,28 @@ function tape(index: number, title: string, card: Card) {
 	};
 }
 
-// Their cards, the lower tape's first.
+// Their cards: Sigil Bleed's A Perelithian Liaison, on a green cassette, which lies on top, and
+// Kiki's Yule Swoon, on a pink one, under it. The stickers on the cassettes are as they were.
 const CARDS: Card[] = [
-	{ ground: '#232326', ink: '#e6e1d4', block: '#d9a400' },
-	{ ground: '#e6e1d4', ink: '#1b1b1d', block: '#77767a' }
+	{
+		ground: '#232326',
+		ink: '#e6e1d4',
+		block: '#d9a400',
+		shell: '#2e8f4a',
+		cover: sigilCover,
+		spine: sigilSpine,
+		name: 'Sigil Bleed - A Perelithian Liaison',
+		card: { ground: '#000000', ink: '#3fd13f', inside: '#0b0b0b' }
+	},
+	{
+		ground: '#e6e1d4',
+		ink: '#1b1b1d',
+		block: '#77767a',
+		shell: '#f09cc2',
+		cover: yuleCover,
+		name: 'Yule Swoon',
+		card: { ground: '#f7c4da', ink: '#0d5a31', inside: '#f7d6e4', face: SWASHED }
+	}
 ];
 // They lie at the front of the shelf, spines to the front, with the trophy standing behind
 // them (see trophy.ts): each is a little askew, and neither is square to the other. They are as
@@ -448,13 +596,15 @@ export const tapePlacements: Placement[] = CARDS.map((card, i) => {
 	const id = `tape-${i + 1}`;
 	// The name on its card is the tape's name in the catalogue.
 	const title = catalogue.find((entry) => entry.id === id)!.label;
+	// How far up the stack it is: the first is on top.
+	const level = CARDS.length - 1 - i;
 	return {
 		id,
 		shelf: 2,
-		x: STACK.x + ASKEW[i].x,
-		back: STACK.back + ASKEW[i].back,
-		yaw: ASKEW[i].yaw,
-		up: i * CASE.thick,
+		x: STACK.x + ASKEW[level].x,
+		back: STACK.back + ASKEW[level].back,
+		yaw: ASKEW[level].yaw,
+		up: level * CASE.thick,
 		// Its cover to the viewer and the right way up, tipped back and turned a little.
 		held: { pitch: 1.2, yaw: -Math.PI / 2 + 0.25 },
 		build: tape(i, title, card)

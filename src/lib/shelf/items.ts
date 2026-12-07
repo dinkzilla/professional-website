@@ -8,7 +8,7 @@ import { flierPlacements, loadFliers } from './objects/fliers.ts';
 import { loadGame, mothersheetPlacements } from './objects/mothersheet.ts';
 import { loadDominic } from './objects/dominic.ts';
 import { loadClipping, loadSkull, skullPlacements } from './objects/skull.ts';
-import { tapePlacements } from './objects/tapes.ts';
+import { loadTapes, tapePlacements } from './objects/tapes.ts';
 import { loadPlate } from './objects/plate.ts';
 import { loadTrophyOption, trophyOption, trophyPlacement } from './objects/trophy.ts';
 import { build as crystalTrophy } from './objects/trophy-options/crystal.ts';
@@ -21,12 +21,12 @@ export type * from './types.ts';
 export { braided, screw } from './parts.ts';
 
 /**
- * Fetch what the objects are printed with: a typeface and a picture. They are drawn on canvases,
+ * Fetch what the objects are printed with: a typeface and pictures. They are drawn on canvases,
  * which use whatever is to hand when they are drawn, so this is to be done before any object is
  * built. Whatever cannot be had is done without.
  */
 export async function loadPrinting() {
-	await Promise.allSettled([loadGame(), loadClipping(), loadFliers(), loadPlate(), loadTrophyOption()]);
+	await Promise.allSettled([loadGame(), loadClipping(), loadFliers(), loadPlate(), loadTapes(), loadTrophyOption()]);
 }
 
 /**

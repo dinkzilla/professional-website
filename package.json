@@ -38,5 +38,8 @@
 	},
 	"imports": {
 		"#lib/*": "./src/lib/*"
+	},
+	"dependencies": {
+		"@fontsource-variable/sansita-swashed": "^5.3.1"
 	}
 }

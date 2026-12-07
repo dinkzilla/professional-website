@@ -39,14 +39,14 @@ function cassettePlayer() {
 	// The cassette door, in a hole in the panel with a well behind it. It is hinged along its
 	// bottom edge and tips out to take a cassette, which stands in it, behind its window (see
 	// tapes.ts for how the cassettes are moved).
-	const DOOR = { x: -0.3 * k, y: 0.055, w: 0.34 * k, h: 0.19 };
+	const DOOR = { x: -0.3 * k, y: 0.045, w: 0.34 * k, h: 0.21 };
 	const g = panel(h, 0.5, light, { ...DOOR, deep: 0.06 });
 	const door = new Group();
 	door.position.set(DOOR.x, DOOR.y, 0);
 	g.add(door);
 	const FIT = 0.003; // clear of the hole all round, but at the hinge
 	const THICK = 0.008;
-	const WINDOW = { w: 0.26, h: 0.1, y: 0.06 };
+	const WINDOW = { w: 0.29, h: 0.11, y: 0.066 };
 	const outline = new Shape()
 		.moveTo(-DOOR.w / 2 + FIT, 0)
 		.lineTo(DOOR.w / 2 - FIT, 0)
@@ -74,7 +74,7 @@ function cassettePlayer() {
 	// from its neighbours, across and up, and the socket's far edge is as far from its end of the
 	// panel as the door is from the other. Each key has its sign standing out of its face.
 	const GAP = 0.03;
-	const ROW = { h: 0.08, low: 0.055, high: 0.055 + 0.08 + GAP };
+	const ROW = { h: 0.09, low: DOOR.y, high: DOOR.y + 0.09 + GAP };
 	const SOCKET = { r: 0.034, x: 0.47 * k - 0.034 };
 	const from = -0.13 * k + 0.05; // the left edge of the keys: a little clear of the door
 	const KEY = { w: (SOCKET.x - SOCKET.r - from - 4 * GAP) / 4, h: ROW.h, d: 0.024 };
