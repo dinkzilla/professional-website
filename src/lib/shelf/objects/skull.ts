@@ -1160,6 +1160,6 @@ export const skullPlacements: Placement[] = [
 		rides: 'skull',
 		page: { w: SHEET.W, h: SHEET.L },
 		build: clipping
-	},
-	...books
+	}
+	// The books are off the shelf for now. To put them back: ...books
 ];
