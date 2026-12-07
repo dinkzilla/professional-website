@@ -4,7 +4,7 @@
 //
 // A cassette is not part of its case: it is a thing of its own, which is in one case or the other
 // or in the player. One carries a podcast, which the player plays (see playback.ts); the other
-// will be a playlist. A press on a case that is held plays what is in it:
+// carries an album, which it plays the same way. A press on a case that is held plays what is in it:
 // the case opens, the cassette comes out of it and goes into the player, and the case is shut and
 // put back. If the player already has a cassette in it, that one comes out first, and goes into
 // the case in its place, which need not be the case it came from: so the cassettes can end up in
@@ -28,6 +28,13 @@ import { catalogue } from '../catalogue.ts';
 import { box, dark, mesh, printed } from '../parts.ts';
 import type { Placement, Works } from '../types.ts';
 import * as playback from './playback.ts';
+// The tracks of A Perelithian Liaison, in their order, made from the album as it was mixed.
+import sigil1 from '#lib/assets/tapes/sigil-1.mp3';
+import sigil2 from '#lib/assets/tapes/sigil-2.mp3';
+import sigil3 from '#lib/assets/tapes/sigil-3.mp3';
+import sigil4 from '#lib/assets/tapes/sigil-4.mp3';
+import sigil5 from '#lib/assets/tapes/sigil-5.mp3';
+import sigil6 from '#lib/assets/tapes/sigil-6.mp3';
 // The cards' pictures, made from the originals by tape-originals/make.cjs: each cover upright, and
 // the one spine there is a picture of, upright as well, as long as the cover is tall.
 import sigilCover from '#lib/assets/tapes/sigil-cover.webp';
@@ -58,11 +65,11 @@ export const CASSETTE = { long: 0.1 * METRE * SIZE, short: 0.063 * METRE * SIZE,
 // Where its reels' hubs are, from its middle: this far either way along it, and this far from the
 // middle toward the edge away from the tape's (as its label is printed: see `cassette`).
 // A real one's hubs are 42.5 mm apart.
-const HUB = { x: 0.2125 * CASSETTE.long, z: -0.12 * CASSETTE.short };
+export const HUB = { x: 0.2125 * CASSETTE.long, z: -0.12 * CASSETTE.short };
 // A reel's hub, as it shows on either face: a white ring 18 mm across, round a toothed hole 8 mm
 // across, as radii, as a share of the cassette's width (63 mm).
 const HUB_RING = 9 / 63;
-const HUB_HOLE = 4 / 63;
+export const HUB_HOLE = 4 / 63;
 
 /**
  * Print a face's reels, whose hubs are `middle` down it: the window between them, with the tape
@@ -153,6 +160,8 @@ interface Card {
 	card: { ground: string; ink: string; inside: string; face?: string };
 	/** The podcast on the cassette, if it carries one: the address of its feed. */
 	feed?: string;
+	/** The album on the cassette, if it carries one: its tracks, in their order. */
+	tracks?: playback.Recording[];
 }
 
 /** The cards' pictures, once fetched. */
@@ -245,6 +254,7 @@ function cassette(title: string, card: Card) {
 	g.add(mesh(new BoxGeometry(CASSETTE.long, CASSETTE.thick, CASSETTE.short), [plastic, plastic, label, underside, plastic, plastic]));
 	// What the player plays when this is in it.
 	g.userData.feed = card.feed;
+	g.userData.tracks = card.tracks;
 	if (card.feed) playback.carries(card.feed);
 	return g;
 }
@@ -449,7 +459,7 @@ function press(held: Case): boolean {
 	// What was playing stops at once. What is to play is told now, while the press is being dealt
 	// with, and starts when its cassette is in and the door has shut on it.
 	if (going) playback.ejected();
-	if (coming) playback.coming(coming.userData.feed);
+	if (coming) playback.coming(coming.userData.feed, coming.userData.tracks);
 	at(0, swing(held.lid, LID_OPEN, 0.45));
 	if (coming && !going) {
 		// Out of the case and into the player.
@@ -743,7 +753,18 @@ const CARDS: Card[] = [
 		cover: sigilCover,
 		spine: sigilSpine,
 		name: 'Sigil Bleed - A Perelithian Liaison',
-		card: { ground: '#000000', ink: '#3fd13f', inside: '#0b0b0b' }
+		card: { ground: '#000000', ink: '#3fd13f', inside: '#0b0b0b' },
+		tracks: [
+			{ title: 'The Approach of the Stagean Adept', audio: sigil1 },
+			{ title: 'The Snake of Cups', audio: sigil2 },
+			{ title: 'Tentacles of Florescent Beige', audio: sigil3 },
+			{ title: 'A Hole in Discourse Space', audio: sigil4 },
+			{ title: 'YlSib of the Host City', audio: sigil5 },
+			{
+				title: 'A holy place was necessary for the thoughts he wished to think on this bleak day',
+				audio: sigil6
+			}
+		]
 	},
 	{
 		ground: '#e6e1d4',

@@ -7,6 +7,9 @@
 // another, round the ends of the list, and the play and pause keys do as they say. When one
 // ends, the one after it (the next oldest) plays, and the oldest is the end of the tape.
 //
+// Or it may carry an album: its tracks, in their order. The player plays them as it plays
+// episodes, from the first, and the last is the end of the tape.
+//
 // The player (see cassette.ts) is told here what its keys do, and the cassettes' moves (see
 // tapes.ts) say here when one has gone in or come out.
 
@@ -14,8 +17,8 @@ import { MeshBasicMaterial, type Object3D } from 'three';
 import { glyph } from '#lib/video-module/oled.ts';
 import { printed } from '../parts.ts';
 
-/** An episode: its name, and where its sound is. */
-interface Recording {
+/** An episode, or a track: its name, and where its sound is. */
+export interface Recording {
 	title: string;
 	audio: string;
 }
@@ -171,11 +174,16 @@ export function shownOn(part: Object3D) {
 // --- The sound ----------------------------------------------------------------------------------
 
 let sound: HTMLAudioElement | undefined;
-let feed: string | undefined; // of the cassette that is in the player, or on its way in
+// Of the cassette that is in the player, or on its way in: its feed, or its album.
+let feed: string | undefined;
+let album: Recording[] | undefined;
 let list: Recording[] = [];
 let at = 0;
 let seated = false; // the cassette is in, and the door is shut on it
 let playing = false; // it is meant to be playing, whether or not any of it has arrived yet
+
+/** What is on that cassette, first to play first: of a feed, as much as has come. */
+const carried = () => album ?? ((feed && feeds.get(feed)?.episodes) || []);
 
 function player() {
 	if (sound) return sound;
@@ -206,28 +214,28 @@ function cue(index: number) {
 }
 
 /**
- * A cassette that carries this feed, if any, is on its way in. This is called as the press that
+ * A cassette that carries this feed or this album, if either, is on its way in. This is called as the press that
  * sent it is dealt with, which is the one time a browser lets sound be started: its player is
  * started and stopped at once, so that it may be started again, without a press, when the
  * cassette is in.
  */
-export function coming(url: string | undefined) {
+export function coming(url: string | undefined, tracks?: Recording[]) {
 	feed = url;
+	album = tracks;
 	list = [];
-	if (!url) return;
-	refresh(url);
-	const newest = feeds.get(url)?.episodes[0];
-	if (!newest) return;
+	if (url) refresh(url);
+	const first = carried()[0];
+	if (!first) return;
 	const audio = player();
-	audio.src = newest.audio;
+	audio.src = first.audio;
 	audio.play().catch(() => {});
 	audio.pause();
 }
 
-/** The cassette that was coming is in, and the door is shut on it: it plays from the newest. */
+/** The cassette that was coming is in, and the door is shut on it: it plays from the first. */
 export function inserted() {
 	seated = true;
-	list = (feed && feeds.get(feed)?.episodes) || [];
+	list = carried();
 	// Its feed has not come yet: it plays when it does (see refresh).
 	if (!list.length) return;
 	playing = true;
@@ -239,6 +247,7 @@ export function ejected() {
 	seated = false;
 	playing = false;
 	feed = undefined;
+	album = undefined;
 	list = [];
 	if (sound) {
 		sound.pause();

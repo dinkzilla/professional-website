@@ -11,9 +11,11 @@ import {
 	Vector2,
 	Vector3
 } from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
-	light,
 	dark,
+	silver,
+	white,
 	plugGreen,
 	rubberGreen,
 	unlit,
@@ -28,7 +30,22 @@ import {
 import { RACK_DEPTH, BOARD, STANDOFF, LEGS, AMP_JACK } from '../rack.ts';
 import type { Placement, Works } from '../types.ts';
 import { pressed, readout, shownOn, type Key } from './playback.ts';
-import { CASSETTE, deckWorks, eject as ejectTape, takesTapes } from './tapes.ts';
+import { CASSETTE, HUB, HUB_HOLE, deckWorks, eject as ejectTape, takesTapes } from './tapes.ts';
+
+// The player's face is black. A key's cap is the amber of the room's other accents: plastic with
+// more of a shine than the face's paint, so that the light catches its rounded edges, and its sign
+// is dark on it. The frame it stands in is blacker than the face.
+const face = new MeshStandardMaterial({ color: 0x17171a, roughness: 0.55 });
+const keycap = new MeshStandardMaterial({ color: 0xd9a400, roughness: 0.32 });
+const surround = new MeshStandardMaterial({ color: 0x060607, roughness: 0.7 });
+// The door is the keys' colour, near enough, but it is hard plastic where they are rubbery: a
+// shade lighter, and polished.
+const doorPlastic = new MeshStandardMaterial({ color: 0xe6b61c, roughness: 0.18 });
+// What the works behind the door are mounted on, and the rubber of the roller among them.
+const chassis = new MeshStandardMaterial({ color: 0x62636a, roughness: 0.55 });
+const rubber = new MeshStandardMaterial({ color: 0x19191b, roughness: 0.95 });
+// The head that plays: metal, but darker than the plate it is on, so that it does not catch the eye.
+const headMetal = new MeshStandardMaterial({ color: 0x3a3b40, roughness: 0.45 });
 
 // The door's window.
 const glass = new MeshStandardMaterial({ color: 0xe8eef0, roughness: 0.05, transparent: true, opacity: 0.12 });
@@ -41,7 +58,7 @@ function cassettePlayer() {
 	// bottom edge and tips out to take a cassette, which stands in it, behind its window (see
 	// tapes.ts for how the cassettes are moved).
 	const DOOR = { x: -0.3 * k, y: 0.045, w: 0.34 * k, h: 0.21 };
-	const g = panel(h, 0.5, light, { ...DOOR, deep: 0.06 });
+	const g = panel(h, 0.5, face, { ...DOOR, deep: 0.06 });
 	const door = new Group();
 	door.position.set(DOOR.x, DOOR.y, 0);
 	g.add(door);
@@ -62,11 +79,49 @@ function cassettePlayer() {
 			.lineTo(WINDOW.w / 2, WINDOW.y)
 			.closePath()
 	);
-	door.add(mesh(new ExtrudeGeometry(outline, { depth: THICK, bevelEnabled: false }), dark, 0, 0, -THICK));
+	door.add(mesh(new ExtrudeGeometry(outline, { depth: THICK, bevelEnabled: false }), doorPlastic, 0, 0, -THICK));
 	const pane = box(WINDOW.w, WINDOW.h, 0.002, glass, 0, WINDOW.y, -THICK / 2);
 	pane.castShadow = false;
 	door.add(pane);
-	takesTapes(door, new Vector3(0, DOOR.h / 2, -THICK - CASSETTE.thick / 2 - 0.002));
+	const SEAT = -THICK - CASSETTE.thick / 2 - 0.002;
+	takesTapes(door, new Vector3(0, DOOR.h / 2, SEAT));
+	// The works, on the back of the well, which show through the window when the player is empty:
+	// a plate, the two spindles that turn a cassette's reels, and under them the heads, the capstan
+	// with its rubber roller, and a guide pin at each end. They are fixed to the player, not to the
+	// door. The spindles reach into a cassette that is in, as they would, and nothing else comes as
+	// far forward as the back of one.
+	const works = new Group();
+	works.position.set(DOOR.x, DOOR.y, -0.012 - 0.06);
+	g.add(works);
+	const room = SEAT - CASSETTE.thick / 2 - works.position.z - 0.002; // in front of the plate, behind a cassette
+	const PLATE = 0.003;
+	works.add(box(DOOR.w - 0.02, DOOR.h - 0.02, PLATE, chassis, 0, 0.01, PLATE / 2));
+	const SPINDLE = { r: 0.72 * HUB_HOLE * CASSETTE.short, y: DOOR.h / 2 - HUB.z, long: room + 0.4 * CASSETTE.thick };
+	for (const side of [-1, 1]) {
+		const spindle = new Group();
+		spindle.position.set(side * HUB.x, SPINDLE.y, PLATE);
+		spindle.add(round(SPINDLE.r * 2.6, 0.005, silver, 0, 0, 0));
+		spindle.add(round(SPINDLE.r, SPINDLE.long, white, 0, 0, 0));
+		// Its three fins, which catch the teeth of a reel's hub. Neither stopped the same way round.
+		for (let i = 0; i < 3; i++) {
+			const fin = new Group();
+			fin.rotation.z = (i / 3) * 2 * Math.PI + side * 0.4;
+			fin.add(box(SPINDLE.r * 0.45, SPINDLE.r * 0.7, SPINDLE.long * 0.6, white, 0, SPINDLE.r * 0.8, SPINDLE.long * 0.7));
+			spindle.add(fin);
+		}
+		works.add(spindle);
+		works.add(round(0.005, room, silver, side * 0.118, WINDOW.y + 0.012, PLATE));
+	}
+	// The head that plays, in the middle, with the dark line of its gap down it, and the smaller one
+	// that erases, to its left.
+	// Neither stands as far out from the plate as the spindles and pins do.
+	const HEAD = room * 0.45;
+	const ERASE = room * 0.35;
+	works.add(box(0.05, 0.034, HEAD, headMetal, 0, WINDOW.y - 0.004, PLATE + HEAD / 2));
+	works.add(box(0.004, 0.022, 0.001, dark, 0, WINDOW.y + 0.002, PLATE + HEAD));
+	works.add(box(0.026, 0.024, ERASE, dark, -0.06, WINDOW.y - 0.004, PLATE + ERASE / 2));
+	works.add(round(0.0035, room, silver, 0.052, WINDOW.y + 0.02, PLATE));
+	works.add(round(0.015, room * 0.9, rubber, 0.074, WINDOW.y + 0.012, PLATE));
 	// To the right of the door, two rows of the same height, which together are as tall as the
 	// door and level with it. Below, the four transport keys (back, play, pause and next) and
 	// then the output socket. Above, the eject key over the back key, and beside it one display,
@@ -113,25 +168,34 @@ function cassettePlayer() {
 			[0, s]
 		]
 	];
-	// The keys that are in, or on their way out again: 1 is right in.
-	const sprung: { cap: Group; pushed: number }[] = [];
+	// Each key is a cap with rounded edges, standing out of a frame on the panel that is a little
+	// bigger than it is. Pressed, it goes in until it is nearly level with the frame, stays there
+	// for a moment, and comes back out more slowly: `since` is how long ago it was pressed.
+	const CAP = { inset: 0.006, proud: KEY.d, round: 0.009, frame: 0.004, travel: 0.017 };
+	const PRESS = { in: 0.05, held: 0.12, out: 0.22 };
+	const sprung: { cap: Group; since: number }[] = [];
 	const key = (sign: number[][][], x: number, y: number, does: () => void) => {
+		const well = box(KEY.w, KEY.h, CAP.frame, surround, x, y, CAP.frame / 2);
+		g.add(well);
 		const cap = new Group();
-		cap.add(box(KEY.w, KEY.h, KEY.d, dark, x, y, 0));
+		// The cap goes back into the panel as far as it travels, so that there is always more of it.
+		const deep = CAP.proud + CAP.travel;
+		const body = new RoundedBoxGeometry(KEY.w - 2 * CAP.inset, KEY.h - 2 * CAP.inset, deep, 4, CAP.round);
+		cap.add(mesh(body, keycap, x, y + KEY.h / 2, CAP.proud - deep / 2));
 		for (const part of sign) {
 			const outline = new Shape(part.map(([px, py]) => new Vector2(px, py)));
-			const raised = mesh(new ExtrudeGeometry(outline, { depth: 0.002, bevelEnabled: false }), light, x, y + KEY.h / 2, KEY.d);
+			const raised = mesh(new ExtrudeGeometry(outline, { depth: 0.002, bevelEnabled: false }), dark, x, y + KEY.h / 2, CAP.proud);
 			raised.castShadow = false;
 			cap.add(raised);
 		}
 		g.add(cap);
-		const spring = { cap, pushed: 0 };
+		const spring = { cap, since: Infinity };
 		sprung.push(spring);
 		const tap = () => {
-			spring.pushed = 1;
+			spring.since = 0;
 			does();
 		};
-		cap.traverse((part) => (part.userData.control = { tap }));
+		for (const part of [well, ...cap.children]) part.userData.control = { tap };
 	};
 	const column = (i: number) => from + KEY.w / 2 + i * (KEY.w + GAP);
 	const does: Key[] = ['back', 'play', 'pause', 'next'];
@@ -143,10 +207,14 @@ function cassettePlayer() {
 			const moving = deckWorks.tick(dt);
 			let springing = false;
 			for (const spring of sprung) {
-				spring.cap.position.z = -0.01 * spring.pushed;
-				// Most of the way back out in this many seconds.
-				spring.pushed = spring.pushed < 0.004 ? 0 : spring.pushed * Math.exp(-dt / 0.08);
-				if (spring.pushed) springing = true;
+				const t = spring.since;
+				const back = Math.min(1, Math.max(0, (t - PRESS.in - PRESS.held) / PRESS.out));
+				const pushed = t < PRESS.in ? t / PRESS.in : 1 - back * back * (3 - 2 * back);
+				spring.cap.position.z = -CAP.travel * pushed;
+				if (t >= PRESS.in + PRESS.held + PRESS.out) continue;
+				// A frame that was a long time coming does not skip the press.
+				spring.since += Math.min(dt, 0.04);
+				springing = true;
 			}
 			return moving || springing;
 		}
