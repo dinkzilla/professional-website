@@ -94,6 +94,7 @@ export const CRITERIA: Criterion[] = [
   },
 ];
 
+/** The two always offered as having watched. Anyone else is typed in on the movie they watched. */
 export const PEOPLE = ['Kiki', 'Matt'];
 export const DEFAULT_NETWORKS = ['Hallmark', 'Netflix'];
 
@@ -160,7 +161,7 @@ export function normalize(id: string, raw: Record<string, unknown> | undefined):
         ? [str(r['network'])]
         : [],
     watched: watchDates(r['watched']),
-    viewers: Array.isArray(r['viewers']) ? r['viewers'].filter((v) => typeof v === 'string') : [],
+    viewers: Array.isArray(r['viewers']) ? r['viewers'].filter((v) => typeof v === 'string' && v) : [],
     scores,
     poster: str(r['poster']),
     released: str(r['released']),
@@ -176,6 +177,16 @@ export function normalize(id: string, raw: Record<string, unknown> | undefined):
 /** A movie's networks read as a list: "Hallmark and Netflix". */
 export function networkList(m: Pick<MovieData, 'networks'>): string {
   return new Intl.ListFormat('en', { type: 'conjunction' }).format(m.networks);
+}
+
+/** Kiki and Matt in the order given, whichever of them watched, then anyone else in the order they were added. */
+export function orderViewers(viewers: string[], regulars = PEOPLE): string[] {
+  return [...regulars.filter((p) => viewers.includes(p)), ...viewers.filter((v) => !PEOPLE.includes(v))];
+}
+
+/** Who watched, as "Kiki and Matt" or "Kiki, Matt, and Nana". */
+export function viewerList(m: Pick<MovieData, 'viewers'>, regulars = PEOPLE): string {
+  return new Intl.ListFormat('en', { type: 'conjunction' }).format(orderViewers(m.viewers, regulars));
 }
 
 /** Lower case with accents and punctuation dropped, so "Noël's" is found by typing "noels". */

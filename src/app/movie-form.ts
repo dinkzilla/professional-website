@@ -1,7 +1,7 @@
-import { Component, OnDestroy, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { AudioReviews } from './audio-reviews';
 import { AuthService } from './auth';
-import { BASE, CRITERIA, Criterion, DEFAULT_NETWORKS, MovieData, PEOPLE, answered, choiceColor, fmt, total, groupStart, watchDates } from './criteria';
+import { BASE, CRITERIA, Criterion, DEFAULT_NETWORKS, MovieData, PEOPLE, answered, choiceColor, fmt, total, groupStart, orderViewers, watchDates } from './criteria';
 import { clearDraft, keepDraft, readDraft } from './drafts';
 import { EmojiBurst } from './emoji-burst';
 import { OrnamentCheck } from './ornament-check';
@@ -59,13 +59,29 @@ import { ReviewStore } from './review-store';
 
         <div class="field" role="group" aria-labelledby="f-viewers">
           <span class="label" id="f-viewers">Who watched</span>
-          <div class="chips">
-            @for (p of people; track p) {
-              <button type="button" class="chip" [class.on]="d.viewers.includes(p)" [attr.aria-pressed]="d.viewers.includes(p)" (click)="toggleViewer(p)">
-                {{ p }}
-              </button>
-            }
-          </div>
+          @if (addingViewer()) {
+            <div class="date-row">
+              <input
+                #guest
+                type="text"
+                aria-label="Someone else"
+                placeholder="Someone else"
+                (keydown.enter)="$event.preventDefault(); addViewer(guest)"
+                (keydown.escape)="addingViewer.set(false)"
+              />
+              <button type="button" class="chip" (click)="addViewer(guest)">Add</button>
+              <button type="button" class="clear dismiss" aria-label="Cancel" (click)="addingViewer.set(false)">✕</button>
+            </div>
+          } @else {
+            <div class="chips">
+              @for (p of people(); track p) {
+                <button type="button" class="chip" [class.on]="d.viewers.includes(p)" [attr.aria-pressed]="d.viewers.includes(p)" (click)="toggleViewer(p)">
+                  {{ p }}
+                </button>
+              }
+              <button type="button" class="chip" aria-label="Add someone else" (click)="addingViewer.set(true)">+</button>
+            </div>
+          }
         </div>
 
         @for (c of criteria; track c.key) {
@@ -142,7 +158,6 @@ export class MovieForm implements OnInit, OnDestroy {
   protected readonly baseGroup = BASE;
   protected readonly choiceColor = choiceColor;
   protected readonly criteria = CRITERIA;
-  protected readonly people = PEOPLE;
   protected readonly draft = signal<MovieData | null>(null);
   protected readonly saving = signal(false);
   /** Whether it opened with changes left unsaved earlier. */
@@ -160,6 +175,17 @@ export class MovieForm implements OnInit, OnDestroy {
   protected readonly networks = computed(() => [
     ...new Set([...DEFAULT_NETWORKS, ...this.store.movies().flatMap((m) => m.networks), ...(this.draft()?.networks ?? [])]),
   ]);
+
+  /** Who to offer: Kiki and Matt always, and anyone else typed in for this movie. Other movies' extras aren't offered. */
+  protected readonly people = computed(() => [...new Set([...PEOPLE, ...(this.draft()?.viewers ?? [])])]);
+  /** Whether the box for typing someone else's name has taken the chips' place. */
+  protected readonly addingViewer = signal(false);
+  private readonly guest = viewChild<ElementRef<HTMLInputElement>>('guest');
+
+  constructor() {
+    // The box is ready to type in as soon as it appears.
+    effect(() => this.guest()?.nativeElement.focus());
+  }
 
   ngOnInit() {
     const m = this.store.byId(this.id());
@@ -230,9 +256,18 @@ export class MovieForm implements OnInit, OnDestroy {
   protected toggleViewer(p: string) {
     const d = this.draft();
     if (!d) return;
-    const has = d.viewers.includes(p);
-    // Keep the names in a fixed order however they were tapped.
-    this.patch({ viewers: PEOPLE.filter((x) => (x === p ? !has : d.viewers.includes(x))) });
+    // Kiki and Matt keep a fixed order however they were tapped. Anyone else goes for good once tapped off.
+    this.patch({ viewers: orderViewers(d.viewers.includes(p) ? d.viewers.filter((x) => x !== p) : [...d.viewers, p]) });
+  }
+
+  /** Adds the name typed in, matching one already offered whatever its case, and brings the chips back. */
+  protected addViewer(input: HTMLInputElement) {
+    const d = this.draft();
+    const typed = input.value.trim().replace(/\s+/g, ' ');
+    this.addingViewer.set(false);
+    if (!d || !typed) return;
+    const p = this.people().find((x) => x.toLowerCase() === typed.toLowerCase()) ?? typed;
+    if (!d.viewers.includes(p)) this.patch({ viewers: orderViewers([...d.viewers, p]) });
   }
 
   /** Sets a score; picking the current value again clears it. */

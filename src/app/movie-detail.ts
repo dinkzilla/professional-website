@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { AuthService } from './auth';
-import { BASE, CRITERIA, Criterion, answered, choiceColor, fmt, fmtDate, groupStart, networkList, ranked, total } from './criteria';
+import { BASE, CRITERIA, Criterion, answered, choiceColor, fmt, fmtDate, groupStart, networkList, ranked, total, viewerList } from './criteria';
 import { MovieStore } from './movie-store';
 import { EpisodePlayer } from './episode-player';
 import { Poster } from './poster';
@@ -30,7 +30,7 @@ import { Thermometer } from './thermometer';
               }
             </div>
             @if (m.viewers.length) {
-              <div><dt>Watched By</dt><dd>{{ m.viewers.join(' and ') }}</dd></div>
+              <div><dt>Watched By</dt><dd>{{ viewerList(m) }}</dd></div>
             }
             @if (m.watched.length) {
               <div>
@@ -126,6 +126,7 @@ export class MovieDetail {
   protected readonly criteria = CRITERIA;
   protected readonly groupStart = groupStart;
   protected readonly networkList = networkList;
+  protected readonly viewerList = viewerList;
   protected readonly base = BASE;
   protected readonly choiceColor = choiceColor;
   /** Whether Delete is asking to be confirmed. Starts over when Back or Forward swaps in another movie. */

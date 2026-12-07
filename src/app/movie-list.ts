@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
-import { CRITERIA, Movie, answered, blankMovie, fmt, matchesSearch, ranked, total, lastWatched, networkList } from './criteria';
+import { CRITERIA, Movie, PEOPLE, answered, blankMovie, fmt, matchesSearch, ranked, total, lastWatched, networkList, viewerList } from './criteria';
 import { LookupHit, MovieLookup } from './movie-lookup';
 import { MovieStore } from './movie-store';
 import { urlFor } from './routes';
@@ -342,8 +342,8 @@ export class MovieList {
 
   protected meta(m: Movie) {
     const times = m.watched.length > 1 ? ` (${m.watched.length} times)` : '';
-    // Viewers are saved with Kiki first; here it reads "Matt and Kiki".
-    const watchedBy = m.viewers.length ? `Watched by: ${[...m.viewers].reverse().join(' and ')}${times}` : '';
+    // Viewers are saved with Kiki first; here it reads "Matt and Kiki", then anyone else.
+    const watchedBy = m.viewers.length ? `Watched by: ${viewerList(m, [...PEOPLE].reverse())}${times}` : '';
     return [networkList(m), watchedBy].filter(Boolean).join(' · ');
   }
 

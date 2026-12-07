@@ -2263,6 +2263,13 @@ h3 {
   font-size: 0.875rem;
   text-decoration: underline;
 }
+/* A small red x that backs out of typing a name. */
+.clear.dismiss {
+  color: var(--accent);
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+}
 /* Recommend: a checkbox that's a glass ball. Unchecking it smashes the ball; checking it hangs a new one. */
 .ornament {
   position: relative;
