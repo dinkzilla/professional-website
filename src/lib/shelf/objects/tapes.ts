@@ -10,7 +10,18 @@
 // each other's cases. A press on an empty case takes the cassette out of the player and puts it in
 // that case.
 
-import { BoxGeometry, CatmullRomCurve3, Group, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three';
+import {
+	BoxGeometry,
+	CatmullRomCurve3,
+	CylinderGeometry,
+	ExtrudeGeometry,
+	Group,
+	MeshStandardMaterial,
+	Object3D,
+	Quaternion,
+	Shape,
+	Vector3
+} from 'three';
 import { catalogue } from '../catalogue.ts';
 import { box, dark, mesh, printed } from '../parts.ts';
 import type { Placement, Works } from '../types.ts';
@@ -19,6 +30,7 @@ import type { Placement, Works } from '../types.ts';
 import sigilCover from '#lib/assets/tapes/sigil-cover.webp';
 import sigilSpine from '#lib/assets/tapes/sigil-spine.webp';
 import yuleCover from '#lib/assets/tapes/yule-cover.webp';
+import yuleSpine from '#lib/assets/tapes/yule-spine.webp';
 import sansitaSwashed from '@fontsource-variable/sansita-swashed/files/sansita-swashed-latin-wght-normal.woff2?url';
 
 // The typeface Yule Swoon's spine is lettered in.
@@ -40,9 +52,71 @@ const CASE = { long: 0.104, short: 0.0675, thick: 0.016, shell: 0.0015 };
 for (const key of ['long', 'short', 'thick', 'shell'] as const) CASE[key] *= METRE * SIZE;
 /** The cassette itself: 100 mm by 63, and 12 thick, made as much bigger as its case is. */
 export const CASSETTE = { long: 0.1 * METRE * SIZE, short: 0.063 * METRE * SIZE, thick: 0.012 * METRE * SIZE };
+// Where its reels' hubs are, from its middle: this far either way along it, and this far from the
+// middle toward the edge away from the tape's (as its label is printed: see `cassette`).
+// A real one's hubs are 42.5 mm apart.
+const HUB = { x: 0.2125 * CASSETTE.long, z: -0.12 * CASSETTE.short };
+// A reel's hub, as it shows on either face: a white ring 18 mm across, round a toothed hole 8 mm
+// across, as radii, as a share of the cassette's width (63 mm).
+const HUB_RING = 9 / 63;
+const HUB_HOLE = 4 / 63;
+
+/**
+ * Print a face's reels, whose hubs are `middle` down it: the window between them, with the tape
+ * wound on them showing through it, and each hub through a round hole of its own, white, with the
+ * toothed hole in it that the case's spindles and the player's go into. The tape on the first
+ * reel is wound fuller than on the second.
+ */
+function reels(c: CanvasRenderingContext2D, W: number, H: number, middle: number) {
+	const hubs = [0.5 - HUB.x / CASSETTE.long, 0.5 + HUB.x / CASSETTE.long].map((x) => x * W);
+	const hole = H * HUB_RING * 1.12; // in the face, round each hub
+	const pane = { left: W * 0.36, right: W * 0.64, top: middle - H * 0.13, bottom: middle + H * 0.13 };
+	const openings = () => {
+		c.beginPath();
+		c.rect(pane.left, pane.top, pane.right - pane.left, pane.bottom - pane.top);
+		for (const x of hubs) {
+			c.moveTo(x + hole, middle);
+			c.arc(x, middle, hole, 0, 2 * Math.PI);
+		}
+	};
+	c.save();
+	openings();
+	c.fillStyle = '#0d0d0f';
+	c.fill();
+	c.clip();
+	hubs.forEach((x, i) => {
+		c.fillStyle = '#3a2a1e';
+		c.beginPath();
+		c.arc(x, middle, H * (i ? 0.2 : 0.3), 0, 2 * Math.PI);
+		c.fill();
+	});
+	c.restore();
+	for (const x of hubs) {
+		c.fillStyle = '#e6e1d4';
+		c.beginPath();
+		c.arc(x, middle, H * HUB_RING, 0, 2 * Math.PI);
+		c.fill();
+		c.fillStyle = '#1b1b1d';
+		c.beginPath();
+		c.arc(x, middle, H * HUB_HOLE, 0, 2 * Math.PI);
+		c.fill();
+		// The hub's teeth, standing in from the edge of its hole.
+		c.fillStyle = '#e6e1d4';
+		for (let i = 0; i < 6; i++) {
+			const turn = (i / 6) * 2 * Math.PI;
+			c.save();
+			c.translate(x, middle);
+			c.rotate(turn);
+			c.fillRect(H * HUB_HOLE * 0.6, -H * HUB_HOLE * 0.16, H * HUB_HOLE * 0.45, H * HUB_HOLE * 0.32);
+			c.restore();
+		}
+	}
+}
 const CARD = 0.0005; // the card's thickness
 const PX = 2400; // of a printed panel, per world unit
 const clear = new MeshStandardMaterial({ color: 0xf2f6f7, roughness: 0.08, transparent: true, opacity: 0.2 });
+// Where the clear plastic is moulded thick, as the tray's spindles are: the same, but showing more.
+const moulded = new MeshStandardMaterial({ color: 0xeef3f5, roughness: 0.12, transparent: true, opacity: 0.5 });
 const lettered = (px: number) => `600 ${px}px system-ui, sans-serif`;
 
 /**
@@ -66,10 +140,12 @@ interface Card {
 	shell: string;
 	/**
 	 * The case's card: the picture on its cover, and on its spine if there is one; where there is
-	 * not, its name in `ink` on `ground`. `inside` is the colour of the card's back.
+	 * not, its name in `ink` on `ground`, or on `behind`, a picture lying along the spine, and
+	 * outlined in white over that. `inside` is the colour of the card's back.
 	 */
 	cover: string;
 	spine?: string;
+	behind?: string;
 	name: string;
 	card: { ground: string; ink: string; inside: string; face?: string };
 }
@@ -81,7 +157,7 @@ const pictures = new Map<string, HTMLImageElement>();
 export async function loadTapes() {
 	const face = new FontFace(SWASHED, `url(${sansitaSwashed})`, { weight: '300 900' });
 	const lettering = face.load().then((loaded) => void document.fonts.add(loaded));
-	const urls = CARDS.flatMap((card) => [card.cover, card.spine ?? []].flat());
+	const urls = CARDS.flatMap((card) => [card.cover, card.spine ?? [], card.behind ?? []].flat());
 	await Promise.allSettled([
 		lettering,
 		...urls.map((url) => {
@@ -141,33 +217,27 @@ function cassette(title: string, card: Card) {
 		c.fillText(title, edge * 1.6, top + H * 0.04);
 		c.fillStyle = card.block;
 		c.fillRect(edge, bottom - H * 0.08, W - 2 * edge, H * 0.05);
-		// The window, with a reel each side: tape wound on a white hub.
-		const gap = { x: W * 0.27, y: H * 0.27, w: W * 0.46, h: H * 0.22 };
-		c.fillStyle = '#0d0d0f';
-		c.fillRect(gap.x, gap.y, gap.w, gap.h);
-		for (const [x, wound] of [
-			[0.37, 0.13],
-			[0.63, 0.07]
-		]) {
-			const cx = W * x;
-			const cy = gap.y + gap.h / 2;
-			c.fillStyle = '#3a2a1e';
-			c.beginPath();
-			c.arc(cx, cy, H * wound, 0, 2 * Math.PI);
-			c.fill();
-			c.fillStyle = '#e6e1d4';
-			c.beginPath();
-			c.arc(cx, cy, H * 0.045, 0, 2 * Math.PI);
-			c.fill();
-			c.fillStyle = '#1b1b1d';
-			c.beginPath();
-			c.arc(cx, cy, H * 0.02, 0, 2 * Math.PI);
-			c.fill();
-		}
+		// The window and the hubs, through the sticker.
+		reels(c, W, H, H / 2 + (HUB.z / CASSETTE.short) * H);
+	});
+	// The other side, which lies on the tray: no sticker, but the same window and hubs, which the
+	// tray's spindles go into. It is printed as it faces down, so the edge the tape shows at (+z) is
+	// at the top of it.
+	const underside = panel(CASSETTE.long, CASSETTE.short, (c, W, H) => {
+		c.fillStyle = card.shell;
+		c.fillRect(0, 0, W, H);
+		c.fillStyle = 'rgba(0, 0, 0, 0.2)';
+		c.beginPath();
+		c.moveTo(W * 0.22, 0);
+		c.lineTo(W * 0.26, H * 0.26);
+		c.lineTo(W * 0.74, H * 0.26);
+		c.lineTo(W * 0.78, 0);
+		c.fill();
+		reels(c, W, H, H / 2 - (HUB.z / CASSETTE.short) * H);
 	});
 	const plastic = new MeshStandardMaterial({ color: card.shell, roughness: 0.45 });
 	const g = new Group();
-	g.add(mesh(new BoxGeometry(CASSETTE.long, CASSETTE.thick, CASSETTE.short), [plastic, plastic, label, plastic, plastic, plastic]));
+	g.add(mesh(new BoxGeometry(CASSETTE.long, CASSETTE.thick, CASSETTE.short), [plastic, plastic, label, underside, plastic, plastic]));
 	return g;
 }
 
@@ -481,6 +551,7 @@ function tape(index: number, title: string, card: Card) {
 			front ? Math.max(front.naturalWidth, front.naturalHeight) / w : PX
 		);
 		const back = card.spine ? pictures.get(card.spine) : undefined;
+		const backdrop = card.behind ? pictures.get(card.behind) : undefined;
 		const spine = panel(
 			w,
 			T - 2 * E,
@@ -489,10 +560,18 @@ function tape(index: number, title: string, card: Card) {
 				// The name in the middle of it, as big and as bold as fits.
 				c.fillStyle = card.card.ground;
 				c.fillRect(0, 0, W, H);
-				c.fillStyle = card.card.ink;
+				if (backdrop) along(c, W, H, backdrop);
 				c.font = `800 ${H * 0.66}px ${card.card.face ? `'${card.card.face}', ` : ''}system-ui, sans-serif`;
 				c.textAlign = 'center';
 				c.textBaseline = 'middle';
+				if (backdrop) {
+					// Outlined in white, as the logo's lettering is, to stand out from the picture.
+					c.strokeStyle = '#ffffff';
+					c.lineWidth = H * 0.14;
+					c.lineJoin = 'round';
+					c.strokeText(card.name, W / 2, H * 0.53, W - 2 * H);
+				}
+				c.fillStyle = card.card.ink;
 				c.fillText(card.name, W / 2, H * 0.53, W - 2 * H);
 			},
 			back ? back.naturalHeight / w : front ? Math.max(front.naturalWidth, front.naturalHeight) / w : PX
@@ -504,9 +583,53 @@ function tape(index: number, title: string, card: Card) {
 			part.castShadow = false;
 			return part;
 		};
-		// The tray: the bottom, the back, and the two ends.
-		g.add(plastic(box(L, E, S - E, clear, 0, 0, -E / 2)));
+		// The tray: the bottom, the back, and the two ends, and two toothed spindles standing up from
+		// the bottom into the cassette's hubs, moulded thicker than the walls, so that they show
+		// more. The bottom stops short of the hinge where the lid's lip is (see below), but for a
+		// strip at each end under the end walls.
+		// The lip, as deep as WRAP, and cut away at 45° at each end, so its free edge is shorter
+		// than the spine by WRAP at each end. `edge` is its outline, from one end wall to the other,
+		// as (across, from the spine) pairs.
+		const WRAP = 0.2 * CASSETTE.short;
+		const inner = L / 2 - E;
+		const edge = [
+			[-inner, 0],
+			[-inner + WRAP, WRAP],
+			[inner - WRAP, WRAP],
+			[inner, 0]
+		] as const;
+		// Both are drawn from above, with a shape's y as the case's z, and stood E thick, top at E.
+		const flat = (shape: Shape, z: number) => {
+			const plate = mesh(new ExtrudeGeometry(shape, { depth: E, bevelEnabled: false }), clear, 0, E, z);
+			plate.rotation.x = Math.PI / 2;
+			return plastic(plate);
+		};
+		const near = S / 2 - E; // the inside of the spine, closed
+		const floor = new Shape().moveTo(-L / 2, -S / 2).lineTo(L / 2, -S / 2).lineTo(L / 2, near).lineTo(inner, near);
+		for (const [x, u] of [...edge].reverse()) floor.lineTo(x, near - u);
+		floor.lineTo(-inner, near).lineTo(-L / 2, near).closePath();
+		g.add(flat(floor, 0));
 		g.add(plastic(box(L, T - 2 * E, E, clear, 0, E, -S / 2 + E / 2)));
+		// Each fills its hub's hole, teeth and all, and stands half way up into the cassette.
+		const SPINDLE = { r: 0.72 * HUB_HOLE * CASSETTE.short, high: 0.5 * CASSETTE.thick, teeth: 6 };
+		for (const side of [-1, 1]) {
+			const spindle = new Group();
+			spindle.position.set(side * HUB.x, E, HUB.z);
+			spindle.add(mesh(new CylinderGeometry(SPINDLE.r, SPINDLE.r, SPINDLE.high, 24), moulded, 0, SPINDLE.high / 2, 0));
+			// Its teeth, standing out from it all round, to catch the hub's.
+			for (let i = 0; i < SPINDLE.teeth; i++) {
+				const tooth = mesh(new BoxGeometry(SPINDLE.r * 0.35, SPINDLE.high * 0.9, SPINDLE.r * 0.7), moulded);
+				const turn = (i / SPINDLE.teeth) * 2 * Math.PI;
+				tooth.position.set(Math.sin(turn) * SPINDLE.r * 1.15, SPINDLE.high * 0.45, Math.cos(turn) * SPINDLE.r * 1.15);
+				tooth.rotation.y = turn;
+				spindle.add(tooth);
+			}
+			// A ring round its foot, where it is moulded onto the floor: no thicker than the room under
+			// the cassette, which lies on it.
+			spindle.add(mesh(new CylinderGeometry(SPINDLE.r * 2, SPINDLE.r * 2.2, 0.00025, 32), moulded, 0, 0.000125, 0));
+			spindle.traverse((o) => (o.castShadow = false));
+			g.add(spindle);
+		}
 		for (const side of [-1, 1]) g.add(plastic(box(E, T - 2 * E, S - 2 * E, clear, side * (L / 2 - E / 2), E, 0)));
 		// The lid: the top, with the cover under it, and the spine, with the card's spine inside it.
 		// Its hinge is along the bottom of the spine.
@@ -515,6 +638,12 @@ function tape(index: number, title: string, card: Card) {
 		lid.add(plastic(box(L, E, S, clear, 0, T - E, -S / 2)));
 		lid.add(mesh(new BoxGeometry(w, CARD, S - 2 * E), [inside, inside, cover, inside, inside, inside], 0, T - E - CARD / 2, -S / 2));
 		lid.add(plastic(box(L, T - E, E, clear, 0, 0, -E / 2)));
+		// A lip out of the bottom of the spine, under the cassette's edge, as a real case's tray has,
+		// so that the lid holds it, wrapped round its edge: closed, it makes the rest of the bottom.
+		const lip = new Shape().moveTo(-inner, -E);
+		for (const [x, u] of edge) lip.lineTo(x, -E - u);
+		lip.lineTo(inner, -E).closePath();
+		lid.add(flat(lip, 0));
 		lid.add(mesh(new BoxGeometry(w, T - 2 * E, CARD), [inside, inside, inside, inside, spine, inside], 0, T / 2, -E - CARD / 2));
 		g.add(lid);
 
@@ -576,6 +705,7 @@ const CARDS: Card[] = [
 		block: '#77767a',
 		shell: '#f09cc2',
 		cover: yuleCover,
+		behind: yuleSpine,
 		name: 'Yule Swoon',
 		card: { ground: '#f7c4da', ink: '#0d5a31', inside: '#f7d6e4', face: SWASHED }
 	}
