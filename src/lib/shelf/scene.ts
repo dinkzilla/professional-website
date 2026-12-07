@@ -146,6 +146,14 @@ const loosened = (through: number) => {
 	return 1 - 0.35 * Math.sin(Math.PI * after) * (1 - after);
 };
 const DIM = 0.65; // how much of the room's lighting is lost while an object is held
+// The light on what is held: how far above the middle of it, and how far to the camera's side of
+// it. It lights that object and not the room behind it: its beam is only as wide as the object
+// (see hold), and it gives out before it has gone much further than the object. Until then it
+// falls off across the object much as a light does with distance, and it is this bright.
+const HELD_LIGHT = { up: 2.4, near: 1.4, bright: 3.5 };
+const HELD_AWAY = Math.hypot(HELD_LIGHT.up, HELD_LIGHT.near);
+const HELD_REACH = HELD_AWAY * 1.66;
+const HELD_EDGE = 0.12; // the angle its beam takes to fade out, outside the object
 // The window is centred on the unit's front and its visible side together: this far along the wall.
 const MIDDLE = (DEPTH * Math.sin(TURN)) / 2;
 // A finger dragged sideways slides the view along the wall with it, once it has gone this many px
@@ -307,8 +315,8 @@ function createShelf() {
 		wash.shadow.intensity = 0.75;
 	}
 
-	// Lights whichever object is being held, from above it.
-	const heldLight = new SpotLight(0xfff1dc, 0, 0, 0.6, 0.9, 1.2);
+	// Lights whichever object is being held, from above it, and nothing else (see HELD_LIGHT).
+	const heldLight = new SpotLight(0xfff1dc, 0, HELD_REACH, 0.6, 0.9, 0);
 	scene.add(heldLight, heldLight.target);
 
 	// The unit is rebuilt whenever the number of shelves changes.
@@ -718,11 +726,16 @@ function createShelf() {
 		p.heldPosition.copy(target).sub(p.centre.clone().applyQuaternion(p.heldRotation));
 		if (p === held) {
 			heldLight.position
-				.set(0, 0, 1.4)
+				.set(0, 0, HELD_LIGHT.near)
 				.applyQuaternion(camera.quaternion)
 				.add(target)
-				.setY(target.y + 2.4);
+				.setY(target.y + HELD_LIGHT.up);
 			heldLight.target.position.copy(target);
+			// Its beam is full across the whole of the object, whichever way that is turned (its size
+			// is 0.8 of the longest line through it), and is gone a little way outside it.
+			const across = Math.atan(p.size / 1.6 / HELD_AWAY) * 1.15;
+			heldLight.angle = across + HELD_EDGE;
+			heldLight.penumbra = HELD_EDGE / heldLight.angle;
 		}
 	}
 
@@ -878,7 +891,7 @@ function createShelf() {
 		}
 
 		wash.intensity = 8 * (1 - DIM * lift);
-		heldLight.intensity = 9 * lift;
+		heldLight.intensity = HELD_LIGHT.bright * lift;
 		room.dim(DIM * lift);
 		for (const works of working) works.dim(DIM * lift);
 
