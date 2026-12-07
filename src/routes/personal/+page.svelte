@@ -37,6 +37,9 @@
 					onTap: tap
 				});
 				shelf = prepared;
+				// On the dev server, ?pick=ID in the address picks that object up, for pictures of it held.
+				const pick = import.meta.env.DEV && new URLSearchParams(location.search).get('pick');
+				if (pick) pushState('', { picked: pick });
 				// The roller is loaded now, ahead of a tap on the tie.
 				import('#lib/roller.ts').then((roller) => roller.warm());
 			})

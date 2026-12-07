@@ -5,6 +5,7 @@ import {
 	BufferGeometry,
 	CanvasTexture,
 	CatmullRomCurve3,
+	CylinderGeometry,
 	EquirectangularReflectionMapping,
 	ExtrudeGeometry,
 	Float32BufferAttribute,
@@ -30,7 +31,7 @@ import { METRE, STACKED } from './tapes.ts';
 // It is laid out below at the room's scale, which is two units to the metre, and then made to
 // the scale of the tapes beside it, which is the tape player's and bigger (see tapes.ts): things
 // that stand together have to agree, and what is on its plate has to be read.
-const SCALE = METRE / 2;
+export const SCALE = METRE / 2;
 
 // A small cup, of the kind that is given out by the dozen: gilt, with two handles, on a square
 // plinth of dark lacquered wood that has a plate on its front for what it was won for (see
@@ -40,7 +41,7 @@ const SCALE = METRE / 2;
 // round, which stands on a pad of felt, `felt` thick. Its upright edges are rounded by `round`
 // and the others bevelled by `bevel`, as a joiner eases the edges of anything that is to be
 // lacquered.
-const PLINTH = { w: 0.19, h: 0.094, step: 0.012, out: 0.005, felt: 0.003, round: 0.002, bevel: 0.0025 };
+export const PLINTH = { w: 0.19, h: 0.094, step: 0.012, out: 0.005, felt: 0.003, round: 0.002, bevel: 0.0025 };
 // The cup's rim is this far out and this far above the shelf.
 const RIM = { r: 0.074, y: PLINTH.h + 0.246 };
 
@@ -157,7 +158,7 @@ const turned = (curves: number[][][]) =>
 const bowl = turned(OUTSIDE);
 
 // The clip's body is enamelled a bright blue.
-const enamel = new MeshStandardMaterial({ color: 0x1f6dff, roughness: 0.4 });
+export const enamel = new MeshStandardMaterial({ color: 0x1f6dff, roughness: 0.4 });
 
 /**
  * What the cup and its plinth reflect: the room, all the way round, as it is from the shelf. It is
@@ -167,7 +168,7 @@ const enamel = new MeshStandardMaterial({ color: 0x1f6dff, roughness: 0.4 });
  * the lamp that lights the wall) to the left again. Up it is from the tray underfoot to the shelf
  * overhead. It is kept dim, as the room is, but for the daylight and the lamp.
  */
-function surroundings() {
+export function surroundings() {
 	const W = 512;
 	const H = 256;
 	const canvas = document.createElement('canvas');
@@ -261,7 +262,7 @@ function surroundings() {
  * each line of the grain wanders a whole number of times in that, so that it meets itself.
  */
 const GRAIN = 0.28;
-function wood() {
+export function wood() {
 	const PX = 256;
 	const canvas = document.createElement('canvas');
 	canvas.width = canvas.height = PX;
@@ -303,7 +304,7 @@ function wood() {
  * A block of the plinth, `w` square and `h` tall, standing on y = 0: its upright edges rounded
  * and its top and bottom ones bevelled (see PLINTH).
  */
-function block(w: number, h: number, material: Material) {
+export function block(w: number, h: number, material: Material) {
 	const { round, bevel } = PLINTH;
 	// Its plan, which the bevels stand out from by their own width.
 	const e = w / 2 - bevel;
@@ -384,7 +385,7 @@ function handle(side: number, material: Material) {
  * The shade under the plinth, where it stands on the tray: darkest against it and gone a little
  * way out. A sheet lying just clear of the tray, `reach` wider than the plinth all round.
  */
-function shade(reach: number) {
+export function shade(reach: number) {
 	const PX = 64;
 	const half = PLINTH.w / 2 + PLINTH.out;
 	const canvas = document.createElement('canvas');
@@ -416,7 +417,7 @@ function shade(reach: number) {
 
 // The photograph: a small instant print, taller than it is wide, with a white border that is
 // deepest at the bottom.
-const PHOTO = { w: 0.108, h: 0.172, thick: 0.001, edge: 0.008, top: 0.01, bottom: 0.03 };
+export const PHOTO = { w: 0.108, h: 0.172, thick: 0.001, edge: 0.008, top: 0.01, bottom: 0.03 };
 // It hangs from the rim by its top edge, and the bowl is fuller than its rim is wide for some way
 // down, so the print lies against the bowl: its foot is this far (radians) in from hanging straight.
 const HANG = Math.min(...bowl.filter((at) => at.y < RIM.y - 0.02).map((at) => Math.atan2(RIM.r - at.x, RIM.y - at.y)));
@@ -424,10 +425,10 @@ const HANG = Math.min(...bowl.filter((at) => at.y < RIM.y - 0.02).map((at) => Ma
 // The binder clip that holds it there: this wide, its body this tall, of which `bite` is below
 // the edge it is on. The body is `lip` either side of that edge where it grips and `spine` either
 // side at its top. Its two wire handles, this long, lie back along its faces and stand up past it.
-const CLIP = { w: 0.038, h: 0.022, bite: 0.009, lip: 0.0045, spine: 0.0085, wire: 0.0011, handle: 0.05 };
+export const CLIP = { w: 0.038, h: 0.022, bite: 0.009, lip: 0.0045, spine: 0.0085, wire: 0.0011, handle: 0.05 };
 
 /** The face of the print. There is no photograph for it yet: a grey sky over grey hills stands in. */
-function photograph() {
+export function photograph() {
 	const PX = 2600; // per world unit
 	const canvas = document.createElement('canvas');
 	canvas.width = Math.round(PHOTO.w * PX);
@@ -472,22 +473,49 @@ function photograph() {
 
 /**
  * The clip, astride the edge it grips: that edge runs along x through the origin, and the clip's
- * body stands above it.
+ * body stands above it. It is the size CLIP gives unless it is given another, and its body is
+ * enamelled unless it is given something else to be made of.
  */
-function binderClip() {
+export function binderClip(size = CLIP, steel: Material = enamel) {
 	const g = new Group();
-	const { w, h, bite, lip, spine, wire, handle } = CLIP;
-	// Its body is a strip of sprung steel folded to a triangle, drawn end on and then turned to
-	// run along the edge.
+	const { w, h, bite, lip, spine, wire, handle } = size;
+	// Its body is a strip of sprung steel folded to a triangle that is open along the lips and at
+	// both ends, so that it is seen into from either end: the strip is this thick. Its two sides
+	// are bowed out a little, as sprung steel is, and the folds at the spine are not sharp but
+	// `folded` across, which is where the light catches it. Drawn end on, round the outside of
+	// the strip and back round the inside of it, and then turned to run along the edge.
+	const strip = Math.max(0.0007, w * 0.022);
+	const folded = h * 0.14;
+	const bowed = h * 0.045;
+	const top = h - bite;
+	// How far out a side is at a height: straight from the lip to the fold, and bowed.
+	const sideAt = (y: number) => {
+		const t = (y + bite) / (top - folded + bite);
+		return lip + (spine - lip) * t + bowed * Math.sin(Math.PI * t);
+	};
+	const knees = [-bite, -bite + (top - folded + bite) * 0.35, -bite + (top - folded + bite) * 0.7, top - folded];
+	const outline = (out: number) => [
+		...knees.map((y) => new Vector2(sideAt(y) + out, y)),
+		new Vector2(spine - folded * 0.7 + out * 0.4, top + out)
+	];
+	const mirrored = (points: Vector2[]) => points.map((at) => new Vector2(-at.x, at.y));
 	const end = new Shape([
-		new Vector2(-lip, -bite),
-		new Vector2(lip, -bite),
-		new Vector2(spine, h - bite),
-		new Vector2(-spine, h - bite)
+		...mirrored(outline(strip)),
+		...outline(strip).reverse(),
+		...outline(0),
+		...mirrored(outline(0)).reverse()
 	]);
-	const body = mesh(new ExtrudeGeometry(end, { depth: w, bevelEnabled: false }), enamel, w / 2, 0, 0);
+	const body = mesh(new ExtrudeGeometry(end, { depth: w, bevelEnabled: false }), steel, w / 2, 0, 0);
 	body.rotation.y = -Math.PI / 2;
 	g.add(body);
+	// Each lip of the strip is bent over outward and rolled, which is what the wire of a handle
+	// turns in: a roll this far across, along the whole of the lip.
+	const roll = wire * 1.9;
+	for (const side of [-1, 1]) {
+		const rolled = mesh(new CylinderGeometry(roll, roll, w, 10), steel, 0, -bite, side * (lip + strip / 2 + roll));
+		rolled.rotation.z = Math.PI / 2;
+		g.add(rolled);
+	}
 	// A handle is one length of wire: up from the lip at each end of the body, in to a waist, and
 	// round in a loop at the top. Given as how far across it is at each distance from the lip.
 	const half = [
@@ -502,7 +530,7 @@ function binderClip() {
 	const path = new CatmullRomCurve3(all.map(([across, along]) => new Vector3(-across * w, along * handle, 0)));
 	const slope = Math.atan2(spine - lip, h);
 	for (const side of [-1, 1]) {
-		const loop = mesh(new TubeGeometry(path, 48, wire, 6), silver, 0, -bite, side * (lip + wire));
+		const loop = mesh(new TubeGeometry(path, 48, wire, 6), silver, 0, -bite, side * (lip + strip / 2 + roll));
 		loop.rotation.x = side * slope;
 		g.add(loop);
 	}
@@ -593,6 +621,20 @@ function trophy() {
 	return g;
 }
 
+// While its design is being chosen, ?trophy=NAME in the address builds the one in
+// trophy-options/NAME.ts in its place, on the dev server only. Such a file exports `build`, and
+// `load` too if it has something to fetch first.
+let option: (() => Group) | undefined;
+export async function loadTrophyOption() {
+	if (!import.meta.env.DEV) return;
+	const name = new URLSearchParams(location.search).get('trophy');
+	if (!name) return;
+	const options = import.meta.glob<{ load?: () => Promise<void>; build: () => Group }>('./trophy-options/*.ts');
+	const chosen = await options[`./trophy-options/${name}.ts`]?.();
+	await chosen?.load?.();
+	option = chosen?.build;
+}
+
 // It stands at the right-hand end of the shelf, where the books were, as far along as the
 // tray's side lets its plinth go, and square to the shelf. The two tapes lie in front of it (see
 // tapes.ts), which hides its plinth and leaves the cup standing over them, so it is as far back
@@ -616,3 +658,6 @@ export const trophyPlacement: Placement = {
 	wobble: 0.06,
 	build: trophy
 };
+
+/** The design asked for in the address (see loadTrophyOption), built, if one was. */
+export const trophyOption = () => option?.();

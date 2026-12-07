@@ -69,6 +69,7 @@ import {
 	type Control,
 	type Item,
 	type Link,
+	type Rattle,
 	type Press,
 	type Works
 } from './items.ts';
@@ -129,6 +130,20 @@ const rocking = (through: number) => {
 	const swing = (at: number) => Math.exp(-ROCK_FADES * at) * Math.sin(2 * Math.PI * ROCKS * at);
 	if (through <= ROCK_STOPS) return swing(through);
 	return swing(ROCK_STOPS) * (1 - (1 - ROCK_KEPT) * smooth(ROCK_STOPS, ROCK_STOPS + 1 / (2 * ROCKS), through));
+};
+// What is loose where it is fixed turns under the pointer as far as it is free to, first one way
+// and then the other, where it bounces once and is left, hard against what holds it, until the
+// pointer leaves it. All of that takes this many seconds.
+const RATTLE_S = 0.35;
+/** How far it has turned, as a share of how far it can (the way it is left is 1), this far through RATTLE_S. */
+const loosened = (through: number) => {
+	// Away, faster as it goes, until it is stopped.
+	if (through < 0.25) return -((through / 0.25) ** 2);
+	// Back the other way, through where it began, until it is stopped again.
+	if (through < 0.6) return -1 + 2 * ((through - 0.25) / 0.35) ** 2;
+	// And a bounce off that stop, a third of the way back, before it lies against it.
+	const after = (through - 0.6) / 0.4;
+	return 1 - 0.35 * Math.sin(Math.PI * after) * (1 - after);
 };
 const DIM = 0.65; // how much of the room's lighting is lost while an object is held
 // The window is centred on the unit's front and its visible side together: this far along the wall.
@@ -264,6 +279,15 @@ function createShelf() {
 		// Only a quarter of the reflection: at full strength it washes out the shadows cast on it.
 		envMapIntensity: 0.25
 	});
+	// What it reflects can hold a light too bright to be a number, and what is not a number is
+	// drawn black, and, seen through glass, with a white edge: where that happens the tray is
+	// drawn as it is in deep shade.
+	red.onBeforeCompile = (shader) => {
+		shader.fragmentShader = shader.fragmentShader.replace(
+			'#include <opaque_fragment>',
+			'#include <opaque_fragment>\n\tif ( any( isnan( gl_FragColor.rgb ) ) || any( isinf( gl_FragColor.rgb ) ) ) gl_FragColor.rgb = diffuseColor.rgb * 0.04;'
+		);
+	};
 	const drilled = [steel, steel, steel, steel, rail, rail];
 	scene.add(new HemisphereLight(0xcfd8ff, 0x1a1410, 0.22));
 
@@ -707,6 +731,24 @@ function createShelf() {
 	let frame = 0;
 	let last = 0;
 	let hovered: Placed | undefined;
+	// The part of what is held that the pointer is on a link of, where that part is loose (its
+	// userData.rattle): how long it has been turning, how much of its turn is left, and whether
+	// the pointer is still on it.
+	let rattled: { part: Object3D; rock: number; tip: number; on: boolean } | undefined;
+
+	/** The pointer has come onto a link on this part, or (with none) has left the one it was on. */
+	function rattle(part: Object3D | undefined) {
+		if (part === (rattled?.on ? rattled.part : undefined)) return;
+		if (rattled) {
+			rattled.on = false;
+			if (part && part !== rattled.part) {
+				rattled.part.rotation.z = 0;
+				rattled.part.position.setX(0).setY(0);
+			}
+		}
+		if (part) rattled = { part, rock: 0, tip: 1, on: true };
+		request();
+	}
 
 	function request() {
 		if (host && !frame) frame = requestAnimationFrame(draw);
@@ -817,6 +859,23 @@ function createShelf() {
 			p.group.quaternion.slerpQuaternions(carried.turned, p.heldRotation, e);
 		}
 		for (const works of working) if (works.tick(dt)) moving = true;
+		if (rattled) {
+			if (rattled.rock < RATTLE_S) {
+				rattled.rock = Math.min(RATTLE_S, rattled.rock + dt);
+				moving = true;
+			}
+			const goal = rattled.on ? 1 : 0;
+			if (rattled.tip !== goal) {
+				rattled.tip = goal ? Math.min(1, rattled.tip + dt / 0.25) : Math.max(0, rattled.tip - dt / 0.25);
+				moving = true;
+			}
+			// Turned about the point it hangs from, which stays where it is.
+			const { by, about }: Rattle = rattled.part.userData.rattle;
+			const turned = -by * loosened(rattled.rock / RATTLE_S) * smooth(0, 1, rattled.tip);
+			rattled.part.rotation.z = turned;
+			rattled.part.position.setX(about * (1 - Math.cos(turned))).setY(-about * Math.sin(turned));
+			if (!rattled.on && !rattled.tip) rattled = undefined;
+		}
 
 		wash.intensity = 8 * (1 - DIM * lift);
 		heldLight.intensity = 9 * lift;
@@ -987,6 +1046,7 @@ function createShelf() {
 		// The pointer is a hand over what a tap would do something with. With something held, a tap
 		// anywhere puts it back, so there the hand is kept for a link printed on it.
 		canvas.style.cursor = (held ? linkAt(hit) || pressAt(hit) : item || controlAt(hit)) ? 'pointer' : '';
+		rattle(linkAt(hit) && hit!.object.userData.rattle ? hit!.object : undefined);
 		if (over !== hovered) {
 			hovered = over;
 			request();
@@ -1020,6 +1080,7 @@ function createShelf() {
 	function onPointerLeave() {
 		down = undefined;
 		letGo();
+		rattle(undefined);
 		if (hovered) {
 			hovered = undefined;
 			request();

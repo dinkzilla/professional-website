@@ -118,6 +118,17 @@ export interface Link {
 }
 
 /**
+ * A part with a link on it that is loose where it is fixed, and shows under the pointer that it
+ * can be pressed by turning as far as it is free to, one way and then the other: `by` (radians)
+ * each way, in its own plane, about a point `about` along it from its middle. It is left turned
+ * clockwise. It is kept in the part's userData.rattle.
+ */
+export interface Rattle {
+	by: number;
+	about: number;
+}
+
+/**
  * What a part of an object does when it is pressed while the object is held, where that is
  * something other than the object being put back: true if it did it. It is kept in the part's
  * userData.press, where the scene finds it under the pointer, and is told where the press was.

@@ -1,10 +1,10 @@
 // The plate on the front of the trophy's plinth (see trophy.ts), and what is engraved on it.
 
-import { BoxGeometry, MeshStandardMaterial } from 'three';
+import { BoxGeometry, Group, MeshStandardMaterial, SphereGeometry } from 'three';
 import cinzel from '@fontsource-variable/cinzel/files/cinzel-latin-wght-normal.woff2?url';
 import { catalogue } from '../catalogue.ts';
 import { mesh, printed } from '../parts.ts';
-import type { Link } from '../types.ts';
+import type { Link, Rattle } from '../types.ts';
 
 // What is engraved on it is in the catalogue: what was won, who gave it, and when, which are cut
 // in capitals whatever they are there, and where a press on the plate goes once the trophy has
@@ -44,8 +44,8 @@ const LAYOUT = {
 };
 
 /**
- * The face of the plate, drawn at this many px to the unit: brushed brass, the inscription
- * engraved in it, and the heads of its two pins.
+ * The face of the plate, drawn at this many px to the unit: brushed brass, and the inscription
+ * engraved in it. Its two pins are not on it: they are made, and stay where they are (see plate).
  */
 export function engraving(PX = 5000) {
 	const canvas = document.createElement('canvas');
@@ -140,30 +140,22 @@ export function engraving(PX = 5000) {
 	}
 	c.drawImage(sheet, 0, 0);
 
-	// The pins' heads: domed, lit from the same side, each with a shadow under it.
-	const r = H * 0.045;
-	for (const x of [W * LAYOUT.pin, W * (1 - LAYOUT.pin)]) {
-		c.fillStyle = 'rgba(40, 25, 0, 0.55)';
-		c.beginPath();
-		c.arc(x + r * 0.25, H / 2 + r * 0.3, r * 1.1, 0, Math.PI * 2);
-		c.fill();
-		const dome = c.createRadialGradient(x - r * 0.35, H / 2 - r * 0.35, r * 0.1, x, H / 2, r);
-		dome.addColorStop(0, '#fff0b8');
-		dome.addColorStop(0.5, '#d9ad40');
-		dome.addColorStop(1, '#8c6a18');
-		c.fillStyle = dome;
-		c.beginPath();
-		c.arc(x, H / 2, r, 0, Math.PI * 2);
-		c.fill();
-	}
 	return canvas;
 }
 
+// The pins: blackened steel, with a domed head this far across, standing this far off the plate.
+// The holes they go through are a little big for them, by `loose`, so the plate is loose on them.
+const PIN = { r: 0.0036, proud: 0.0016, loose: 0.0015 };
+
 /**
- * The plate, its back at the origin and its face to the front. Once the trophy has been picked
- * up, the whole of its face is a link.
+ * The plate and its pins, the plate's back at the origin and its face to the front. Once the
+ * trophy has been picked up, the whole of the plate's face is a link, and under the pointer the
+ * plate shows it by being loose: it turns about its middle as far as the two holes let it, which
+ * is until one is hard up against its pin and the other hard down on its own: one way first, then
+ * the other, where it bounces once and stays (see `rattled` in scene.ts). The pins do not move.
  */
 export function plate() {
+	const g = new Group();
 	const edge = new MeshStandardMaterial({ color: 0xc99b30, roughness: 0.35, metalness: 0.35 });
 	const face = new MeshStandardMaterial({ map: printed(engraving()), roughness: 0.35, metalness: 0.35 });
 	const geometry = new BoxGeometry(PLATE.w, PLATE.h, PLATE.thick).translate(0, 0, PLATE.thick / 2);
@@ -171,5 +163,19 @@ export function plate() {
 	m.castShadow = false;
 	const link: Link = { href: INSCRIPTION.about.href, u: [0, 1], v: [0, 1] };
 	m.userData.links = [link];
-	return m;
+	const between = PLATE.w * (1 - 2 * LAYOUT.pin);
+	// Each end moves half of what its hole is loose by, one up and the other down.
+	const rattle: Rattle = { by: PIN.loose / between, about: 0 };
+	m.userData.rattle = rattle;
+	g.add(m);
+	const blacked = new MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.35, metalness: 0.35 });
+	const dome = new SphereGeometry(PIN.r, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, PIN.proud / PIN.r);
+	for (const end of [-1, 1]) {
+		const pin = mesh(dome, blacked, (end * between) / 2, 0, PLATE.thick);
+		pin.castShadow = false;
+		// A press on a pin is a press on the plate behind it.
+		pin.raycast = () => {};
+		g.add(pin);
+	}
+	return g;
 }
