@@ -42,7 +42,6 @@ export const page = new MeshStandardMaterial({ color: 0xe6e1d4, roughness: 0.95 
 export const plugRed = new MeshStandardMaterial({ color: 0xc22424, roughness: 0.6 });
 export const plugGreen = new MeshStandardMaterial({ color: 0x52cf6c, roughness: 0.6 });
 export const rubberGreen = new MeshStandardMaterial({ color: 0x41ad5b, roughness: 0.9 }); // the audio cable's sleeve
-export const ginger = new MeshStandardMaterial({ color: 0xd9782d, roughness: 0.9 });
 export const white = new MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.9 });
 export const screen = new MeshStandardMaterial({
 	color: 0x101418,

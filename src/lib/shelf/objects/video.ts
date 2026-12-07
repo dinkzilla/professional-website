@@ -11,6 +11,7 @@ import {
 	Group,
 	Mesh,
 	MeshBasicMaterial,
+	Path,
 	PlaneGeometry,
 	Shape,
 	SRGBColorSpace,
@@ -18,6 +19,7 @@ import {
 	type Object3D
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createFirmware } from '#lib/video-module/firmware.ts';
 import { createMpv } from '#lib/video-module/mpv.ts';
 import { createOled } from '#lib/video-module/oled.ts';
@@ -42,9 +44,8 @@ import {
 import { RACK_DEPTH, BOARD } from '../rack.ts';
 import type { Placement, Control, Works } from '../types.ts';
 
-// Where the tv stands on top of the rack: how far back (see Placement), and its size. The cat's
-// bed is on the rack's top at the front left, in front of the near end of the panel.
-const TV_BACK = 0.63; // toward the back, leaving the front left of the rack's top for the cat
+// Where the tv stands on top of the rack: how far back (see Placement), and its size.
+const TV_BACK = 0.63; // toward the back, leaving the front left of the rack's top clear
 const TV_X = 0.27; // and to the right
 const TV_DEPTH = 0.36; // of its foot
 const TV_FOOT = 0.045; // and the foot's thickness
@@ -52,6 +53,10 @@ const TV_WIDE = 0.58; // and how far across it is
 // Its arm: across, front to back, where on the foot (from the foot's middle), the width of each
 // upright and the height of the bar across the bottom of the slot between them.
 const TV_ARM = { w: 0.21, d: 0.05, z: -TV_DEPTH / 2 + 0.07, upright: 0.06, bar: 0.04 };
+// How far the stand's corners are rounded: the foot's as seen from above, and those of the arm and
+// of the slot through it as seen from the front. And how far its edges are rolled over, which the
+// edge the foot stands on is not.
+const TV_ROUND = { foot: 0.06, arm: 0.02, footEdge: 0.015, armEdge: 0.012 };
 const TV_YAW = -0.3; // turned to its right, away from the door and toward where it is seen from
 const TV_RAISED = 0.14; // how far the bottom of the panel is above what it stands on
 
@@ -125,6 +130,54 @@ function videoWorkings() {
 let workings: ReturnType<typeof videoWorkings> | undefined;
 const video = () => (workings ??= videoWorkings());
 
+/**
+ * A rectangle with rounded corners, drawn on `path`: `w` across, half to each side of the middle,
+ * and `h` up from `y`.
+ */
+function rounded<P extends Path>(path: P, w: number, h: number, r: number, y = 0) {
+	return path
+		.moveTo(-w / 2 + r, y)
+		.lineTo(w / 2 - r, y)
+		.absarc(w / 2 - r, y + r, r, -Math.PI / 2, 0, false)
+		.lineTo(w / 2, y + h - r)
+		.absarc(w / 2 - r, y + h - r, r, 0, Math.PI / 2, false)
+		.lineTo(-w / 2 + r, y + h)
+		.absarc(-w / 2 + r, y + h - r, r, Math.PI / 2, Math.PI, false)
+		.lineTo(-w / 2, y + r)
+		.absarc(-w / 2 + r, y + r, r, Math.PI, (3 * Math.PI) / 2, false) as P;
+}
+
+/**
+ * An outline pushed out from z = 0 to `depth`, the edges round its front face (and round any hole
+ * through it) rolled over by `roll`, as a moulded part's are, and those round its back face too
+ * unless `back` is false, which leaves them hard. Its sides and the rolls are shaded as one curved
+ * surface, which a polished thing needs: left as the flat strips they are made of, each strip
+ * catches the light on its own. Its two faces stay flat.
+ */
+function moulded(outline: Shape, depth: number, roll: number, back = true) {
+	const made = new ExtrudeGeometry(outline, {
+		depth: depth - (back ? 2 : 1) * roll,
+		curveSegments: 12,
+		bevelThickness: roll,
+		bevelSize: roll,
+		bevelOffset: -roll, // so that it is the outline's size at its widest, not wider by the roll
+		bevelSegments: 6
+	});
+	if (back) made.translate(0, 0, roll);
+	else {
+		// ExtrudeGeometry rolls both or neither. The back's roll is behind z = 0, and is pressed
+		// flat onto it, where it becomes the outer part of the back face.
+		const at = made.getAttribute('position');
+		for (let i = 0; i < at.count; i++) if (at.getZ(i) < 0) at.setZ(i, 0);
+	}
+	const faces = made.groups[0]; // ExtrudeGeometry puts the two faces first, and the sides after them
+	const flat = made.getAttribute('normal').clone();
+	const geometry = toCreasedNormals(made, Math.PI / 4);
+	const normal = geometry.getAttribute('normal');
+	for (let i = faces.start; i < faces.start + faces.count; i++) normal.setXYZ(i, flat.getX(i), flat.getY(i), flat.getZ(i));
+	return geometry;
+}
+
 function tv() {
 	// A flat monitor on a stand, everything about the stand made bigger than life so that it shows:
 	// one thick slab of a foot; toward the back of it the arm, which is two uprights with a slot
@@ -144,28 +197,25 @@ function tv() {
 	const z = arm.z + arm.d / 2 + thin / 2;
 	const top = TV_RAISED + h;
 
-	g.add(box(foot.w, foot.h, foot.d, gloss));
-	for (const side of [-1, 1]) {
-		g.add(box(arm.upright, top - 0.12 - foot.h, arm.d, gloss, (side * (arm.w - arm.upright)) / 2, foot.h, arm.z));
-	}
-	g.add(box(arm.w, arm.bar, arm.d, gloss, 0, foot.h, arm.z));
-	// The slot is closed off above, out of sight, where the panel is fixed to the arm.
-	g.add(box(arm.w, top - 0.12 - (TV_RAISED + 0.06), arm.d, gloss, 0, TV_RAISED + 0.06, arm.z));
+	// The foot, drawn from above and pushed up to its thickness. Only the edge round its top is
+	// rolled: the one it stands on is left hard.
+	const base = moulded(rounded(new Shape(), foot.w, foot.d, TV_ROUND.foot, -foot.d / 2), foot.h, TV_ROUND.footEdge, false);
+	base.rotateX(-Math.PI / 2);
+	g.add(mesh(base, gloss));
+	// The arm, drawn from the front in one piece with the slot cut out of it, and pushed back to
+	// its depth. It goes down into the foot, further than its bottom corners are rounded, and the
+	// slot is closed off above, out of sight, where the panel is fixed to the arm.
+	const sunk = foot.h - 0.03;
+	const upright = rounded(new Shape(), arm.w, top - 0.12 - sunk, TV_ROUND.arm, sunk);
+	const slot = { w: arm.w - 2 * arm.upright, bottom: foot.h + arm.bar, top: TV_RAISED + 0.06 };
+	upright.holes.push(rounded(new Path(), slot.w, slot.top - slot.bottom, TV_ROUND.arm, slot.bottom));
+	g.add(mesh(moulded(upright, arm.d, TV_ROUND.armEdge), gloss, 0, 0, arm.z - arm.d / 2));
 	// The hump on the panel's back, which the arm is let into.
 	g.add(box(w * 0.55, h * 0.55, 0.02, gloss, 0, TV_RAISED + h * 0.2, z - thin / 2 - 0.01));
 
 	// The panel, its corners rounded a little.
 	const corner = 0.022;
-	const face = new Shape()
-		.moveTo(-w / 2 + corner, 0)
-		.lineTo(w / 2 - corner, 0)
-		.absarc(w / 2 - corner, corner, corner, -Math.PI / 2, 0, false)
-		.lineTo(w / 2, h - corner)
-		.absarc(w / 2 - corner, h - corner, corner, 0, Math.PI / 2, false)
-		.lineTo(-w / 2 + corner, h)
-		.absarc(-w / 2 + corner, h - corner, corner, Math.PI / 2, Math.PI, false)
-		.lineTo(-w / 2, corner)
-		.absarc(-w / 2 + corner, corner, corner, Math.PI, (3 * Math.PI) / 2, false);
+	const face = rounded(new Shape(), w, h, corner);
 	g.add(
 		mesh(
 			new ExtrudeGeometry(face, { depth: thin, bevelEnabled: false, curveSegments: 8 }),

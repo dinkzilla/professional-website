@@ -470,7 +470,7 @@ export function buildRoom(rackHeight: number) {
 	barrel(0.008, 0.004, steel, SWITCH.x + CONDUIT.r + 0.024, guideY, 0.006, true, 10);
 
 	// A backless bench for putting shoes on used to stand here, under the window, with a coiled
-	// climbing rope slung over its door end and a second cat, Dominic, asleep on it. The bench is
+	// climbing rope slung over its door end and a cat, Dominic, asleep on it. The bench is
 	// gone. The rope is put away for now: it is still made as it lay on the bench, so the bench's
 	// measures are kept for it. The cat sleeps on the floor in the sun now (see below). (A motorcycle helmet lay
 	// on the floor under the bench; that is gone too.)
@@ -665,24 +665,6 @@ export function buildRoom(rackHeight: number) {
 	jack.rotation.x = Math.PI / 2;
 	add(jack, AMP_JACK.x, AMP_JACK.y, front + 0.012);
 	box(0.4, 0.03, 0.06, tolex, AMP.x, AMP.h + 0.015, AMP.gap + AMP.d / 2); // the handle
-
-	// On top of the amp, in front of the handle, a pint glass with half a beer left in it.
-	const pintZ = AMP.gap + AMP.d / 2 + 0.13;
-	const PINT = { x: AMP.x + 0.13, h: 0.3, top: 0.085, foot: 0.062 };
-	const beerTop = 0.5; // how full, as a share of the glass
-	const waist = PINT.foot + (PINT.top - PINT.foot) * beerTop;
-	const beer = new Mesh(
-		new CylinderGeometry(waist - 0.006, PINT.foot - 0.006, PINT.h * beerTop - 0.01, 28),
-		new MeshStandardMaterial({ color: 0xd08a1e, roughness: 0.3, emissive: 0x6a3c05, emissiveIntensity: 0.5 })
-	);
-	add(beer, PINT.x, AMP.h + 0.012 + (PINT.h * beerTop - 0.01) / 2, pintZ);
-	const foam = new Mesh(new CylinderGeometry(waist - 0.005, waist - 0.006, 0.014, 28), new MeshStandardMaterial({ color: 0xf3ead2, roughness: 1 }));
-	add(foam, PINT.x, AMP.h + PINT.h * beerTop + 0.008, pintZ);
-	const pint = new Mesh(
-		new CylinderGeometry(PINT.top, PINT.foot, PINT.h, 28, 1, true),
-		new MeshStandardMaterial({ color: 0xdfeaf0, roughness: 0.1, transparent: true, opacity: 0.28, side: DoubleSide, depthWrite: false })
-	);
-	add(pint, PINT.x, AMP.h + PINT.h / 2, pintZ);
 
 	// --- Outdoors ---------------------------------------------------------------------------
 

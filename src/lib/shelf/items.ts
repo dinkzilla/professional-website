@@ -5,7 +5,6 @@
 import { catalogue } from './catalogue.ts';
 import { cassettePlacement } from './objects/cassette.ts';
 import { flierPlacements, loadFliers } from './objects/fliers.ts';
-import { khemmisPlacement } from './objects/khemmis.ts';
 import { loadGame, mothersheetPlacements } from './objects/mothersheet.ts';
 import { loadDominic } from './objects/dominic.ts';
 import { loadClipping, loadSkull, skullPlacements } from './objects/skull.ts';
@@ -41,7 +40,6 @@ export async function loadModels() {
 
 const placements: Placement[] = [
 	tvPlacement,
-	khemmisPlacement,
 	videoModulePlacement,
 	...skullPlacements,
 	// For now the trophy is the crystal one, in place of the cup that trophy.ts builds.

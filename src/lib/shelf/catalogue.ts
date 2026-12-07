@@ -97,11 +97,6 @@ export const catalogue: Entry[] = [
 		blurb: 'Shows what the video module is putting out.'
 	},
 	{
-		id: 'cat',
-		label: 'cat',
-		blurb: 'Asleep on the warm spot.'
-	},
-	{
 		id: 'video-module',
 		label: 'video module',
 		blurb: 'The knob and the switch work, and the tv shows the result.'
