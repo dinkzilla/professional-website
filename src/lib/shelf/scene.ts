@@ -874,6 +874,13 @@ function createShelf() {
 		for (const works of working) if (works.tick(dt)) moving = true;
 		// What is held may have finished something that ends with it being put back.
 		if (held?.works?.done?.()) host?.onTap(null);
+		// And with nothing held, something may want another object picked up.
+		if (!held) {
+			for (const works of working) {
+				const id = works.picks?.();
+				if (id) host?.onTap(id);
+			}
+		}
 		if (rattled) {
 			if (rattled.rock < RATTLE_S) {
 				rattled.rock = Math.min(RATTLE_S, rattled.rock + dt);

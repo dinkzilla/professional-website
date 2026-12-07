@@ -35,6 +35,9 @@ const FONT = (
 ).split(' ');
 const UNKNOWN = FONT['?'.charCodeAt(0) - 32];
 
+/** A character's five columns in this font, as ten hex digits: see FONT. */
+export const glyph = (code: number) => FONT[code - 32] ?? UNKNOWN;
+
 export type Oled = ReturnType<typeof createOled>;
 
 /** A display, blank. `shown` is called whenever what is on it has changed. */

@@ -16,7 +16,7 @@ import {
 	dark,
 	plugGreen,
 	rubberGreen,
-	screen,
+	unlit,
 	mesh,
 	box,
 	round,
@@ -26,8 +26,9 @@ import {
 	panel
 } from '../parts.ts';
 import { RACK_DEPTH, BOARD, STANDOFF, LEGS, AMP_JACK } from '../rack.ts';
-import type { Placement } from '../types.ts';
-import { CASSETTE, deckWorks, takesTapes } from './tapes.ts';
+import type { Placement, Works } from '../types.ts';
+import { pressed, readout, shownOn, type Key } from './playback.ts';
+import { CASSETTE, deckWorks, eject as ejectTape, takesTapes } from './tapes.ts';
 
 // The door's window.
 const glass = new MeshStandardMaterial({ color: 0xe8eef0, roughness: 0.05, transparent: true, opacity: 0.12 });
@@ -66,13 +67,15 @@ function cassettePlayer() {
 	pane.castShadow = false;
 	door.add(pane);
 	takesTapes(door, new Vector3(0, DOOR.h / 2, -THICK - CASSETTE.thick / 2 - 0.002));
-	g.userData.works = deckWorks;
 	// To the right of the door, two rows of the same height, which together are as tall as the
 	// door and level with it. Below, the four transport keys (back, play, pause and next) and
 	// then the output socket. Above, the eject key over the back key, and beside it one display,
 	// which runs on to the right until it is over the socket. Everything is the same distance
 	// from its neighbours, across and up, and the socket's far edge is as far from its end of the
-	// panel as the door is from the other. Each key has its sign standing out of its face.
+	// panel as the door is from the other. Each key has its sign standing out of its face. The
+	// keys work where they are, and go in when they are pressed: the transport keys as playback.ts
+	// has it, and the eject key puts the cassette back in a case (see tapes.ts). The display shows
+	// what is playing.
 	const GAP = 0.03;
 	const ROW = { h: 0.09, low: DOOR.y, high: DOOR.y + 0.09 + GAP };
 	const SOCKET = { r: 0.034, x: 0.47 * k - 0.034 };
@@ -110,23 +113,54 @@ function cassettePlayer() {
 			[0, s]
 		]
 	];
-	const key = (sign: number[][][], x: number, y: number) => {
-		g.add(box(KEY.w, KEY.h, KEY.d, dark, x, y, 0));
+	// The keys that are in, or on their way out again: 1 is right in.
+	const sprung: { cap: Group; pushed: number }[] = [];
+	const key = (sign: number[][][], x: number, y: number, does: () => void) => {
+		const cap = new Group();
+		cap.add(box(KEY.w, KEY.h, KEY.d, dark, x, y, 0));
 		for (const part of sign) {
 			const outline = new Shape(part.map(([px, py]) => new Vector2(px, py)));
 			const raised = mesh(new ExtrudeGeometry(outline, { depth: 0.002, bevelEnabled: false }), light, x, y + KEY.h / 2, KEY.d);
 			raised.castShadow = false;
-			g.add(raised);
+			cap.add(raised);
 		}
+		g.add(cap);
+		const spring = { cap, pushed: 0 };
+		sprung.push(spring);
+		const tap = () => {
+			spring.pushed = 1;
+			does();
+		};
+		cap.traverse((part) => (part.userData.control = { tap }));
 	};
 	const column = (i: number) => from + KEY.w / 2 + i * (KEY.w + GAP);
-	signs.forEach((sign, i) => key(sign, column(i), ROW.low));
-	key(eject, column(0), ROW.high);
+	const does: Key[] = ['back', 'play', 'pause', 'next'];
+	signs.forEach((sign, i) => key(sign, column(i), ROW.low, () => pressed(does[i])));
+	key(eject, column(0), ROW.high, ejectTape);
+	g.userData.works = {
+		...deckWorks,
+		tick(dt) {
+			const moving = deckWorks.tick(dt);
+			let springing = false;
+			for (const spring of sprung) {
+				spring.cap.position.z = -0.01 * spring.pushed;
+				// Most of the way back out in this many seconds.
+				spring.pushed = spring.pushed < 0.004 ? 0 : spring.pushed * Math.exp(-dt / 0.08);
+				if (spring.pushed) springing = true;
+			}
+			return moving || springing;
+		}
+	} satisfies Works;
 	const left = column(1) - KEY.w / 2; // the display's edges
 	const right = SOCKET.x + SOCKET.r;
 	const rim = 0.015; // of dark round its glass
 	g.add(box(right - left, ROW.h, 0.006, dark, (left + right) / 2, ROW.high, 0));
-	g.add(box(right - left - 2 * rim, ROW.h - 2 * rim, 0.002, screen, (left + right) / 2, ROW.high + rim, 0.006));
+	const DISPLAY = { w: right - left - 2 * rim, h: ROW.h - 2 * rim };
+	const lit = readout(DISPLAY.w, DISPLAY.h);
+	const display = box(DISPLAY.w, DISPLAY.h, 0.002, [unlit, unlit, unlit, unlit, lit, unlit], (left + right) / 2, ROW.high + rim, 0.006);
+	display.castShadow = false;
+	shownOn(display);
+	g.add(display);
 
 	// The output socket at the far end of the panel from the door, level with the keys, and the
 	// cable from the amp plugged into it. The cable drops from the amp's input to the floor, lies

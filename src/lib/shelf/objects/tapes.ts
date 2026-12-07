@@ -3,12 +3,14 @@
 // cassette.ts) and back.
 //
 // A cassette is not part of its case: it is a thing of its own, which is in one case or the other
-// or in the player. Each will be a playlist. A press on a case that is held plays what is in it:
+// or in the player. One carries a podcast, which the player plays (see playback.ts); the other
+// will be a playlist. A press on a case that is held plays what is in it:
 // the case opens, the cassette comes out of it and goes into the player, and the case is shut and
 // put back. If the player already has a cassette in it, that one comes out first, and goes into
 // the case in its place, which need not be the case it came from: so the cassettes can end up in
 // each other's cases. A press on an empty case takes the cassette out of the player and puts it in
-// that case.
+// that case. The player's eject key does the same without being told which: the empty case is picked
+// up, takes the cassette, and is put back.
 
 import {
 	BoxGeometry,
@@ -25,6 +27,7 @@ import {
 import { catalogue } from '../catalogue.ts';
 import { box, dark, mesh, printed } from '../parts.ts';
 import type { Placement, Works } from '../types.ts';
+import * as playback from './playback.ts';
 // The cards' pictures, made from the originals by tape-originals/make.cjs: each cover upright, and
 // the one spine there is a picture of, upright as well, as long as the cover is tall.
 import sigilCover from '#lib/assets/tapes/sigil-cover.webp';
@@ -148,6 +151,8 @@ interface Card {
 	behind?: string;
 	name: string;
 	card: { ground: string; ink: string; inside: string; face?: string };
+	/** The podcast on the cassette, if it carries one: the address of its feed. */
+	feed?: string;
 }
 
 /** The cards' pictures, once fetched. */
@@ -238,6 +243,9 @@ function cassette(title: string, card: Card) {
 	const plastic = new MeshStandardMaterial({ color: card.shell, roughness: 0.45 });
 	const g = new Group();
 	g.add(mesh(new BoxGeometry(CASSETTE.long, CASSETTE.thick, CASSETTE.short), [plastic, plastic, label, underside, plastic, plastic]));
+	// What the player plays when this is in it.
+	g.userData.feed = card.feed;
+	if (card.feed) playback.carries(card.feed);
 	return g;
 }
 
@@ -245,6 +253,8 @@ function cassette(title: string, card: Card) {
 
 /** One of the cases, as the moves need it. */
 interface Case {
+	/** What it is in the catalogue. */
+	id: string;
 	/** The case itself, which what comes out of it goes round. */
 	group: Group;
 	/** Its lid's hinge: turned about x to open it. */
@@ -302,6 +312,10 @@ let steps: Step[] = [];
 let tweens: Tween[] = [];
 // The case whose run of moves has ended, which is to be put back.
 let finished: Case | undefined;
+// The case the eject key is sending the player's cassette to: it has yet to be asked for, and
+// then it is on its way up, and is pressed, as if by hand, when it gets there.
+let wanted: Case | undefined;
+let fetching: Case | undefined;
 
 const busy = () => steps.length > 0 || tweens.length > 0;
 
@@ -422,6 +436,7 @@ function shown(o: Object3D | null) {
  */
 function press(held: Case): boolean {
 	if (busy()) return true;
+	wanted = fetching = undefined;
 	const { door, seat, mouth, aside } = player;
 	if (held.lifted < 0.99 || !door || !seat || !mouth || !aside || !shown(door)) return false;
 	const coming = held.holds;
@@ -431,6 +446,10 @@ function press(held: Case): boolean {
 	const at = (time: number, go: () => void) => plan.push({ at: time, go });
 	let end: number;
 	const box = held.group;
+	// What was playing stops at once. What is to play is told now, while the press is being dealt
+	// with, and starts when its cassette is in and the door has shut on it.
+	if (going) playback.ejected();
+	if (coming) playback.coming(coming.userData.feed);
 	at(0, swing(held.lid, LID_OPEN, 0.45));
 	if (coming && !going) {
 		// Out of the case and into the player.
@@ -440,6 +459,7 @@ function press(held: Case): boolean {
 		at(1.85, move(coming, seat, 0.3));
 		at(1.85, swing(held.lid, 0, 0.35));
 		at(2.15, swing(door, 0, 0.3));
+		at(2.45, playback.inserted);
 		end = 2.45;
 	} else if (going && !coming) {
 		// Out of the player and into the case.
@@ -461,6 +481,7 @@ function press(held: Case): boolean {
 		at(2.15, move(coming!, seat, 0.3));
 		at(2.15, fly(going!, held.out, 1.1, box, true));
 		at(2.45, swing(door, 0, 0.3));
+		at(2.75, playback.inserted);
 		at(3.25, move(going!, held.slot, 0.3));
 		at(3.55, swing(held.lid, 0, 0.35));
 		end = 3.9;
@@ -471,6 +492,16 @@ function press(held: Case): boolean {
 	steps = plan.sort((a, b) => a.at - b.at);
 	clock = 0;
 	return true;
+}
+
+/**
+ * The player's eject key: the cassette in it, if there is one, goes back into whichever case is
+ * empty. What was playing stops at once.
+ */
+export function eject() {
+	if (busy() || !player.holds || wanted || fetching) return;
+	wanted = cases.find((held) => !held.holds);
+	if (wanted) playback.ejected();
 }
 
 /**
@@ -489,10 +520,11 @@ export function takesTapes(door: Group, seat: Vector3) {
 	// A new player is empty, whatever an earlier build of the scene left in this module: the
 	// cassettes that were moving, and the one that was in the old player, are not in this scene.
 	player.holds = undefined;
+	playback.ejected();
 	steps = [];
 	tweens = [];
 	clock = 0;
-	finished = undefined;
+	finished = wanted = fetching = undefined;
 	player.door = door;
 	player.seat = anchor(0, 0, 0);
 	// Dropped in from above the open door, and pulled out the same way.
@@ -500,17 +532,27 @@ export function takesTapes(door: Group, seat: Vector3) {
 	player.aside = anchor(0.16, CASSETTE.short * 1.7, 0.35);
 }
 
-/** What the player does by itself: it moves the cassettes, and the hinges of whatever they go through. */
+/**
+ * What the player does by itself: it moves the cassettes, and the hinges of whatever they go
+ * through, and plays the one that is in it.
+ */
 export const deckWorks: Works = {
-	start: () => {},
-	// Taken off the page, whatever was moving is where it was going.
+	start: playback.start,
+	// Taken off the page, whatever was moving is where it was going, and nothing is playing.
 	stop: () => {
 		tick(Infinity);
 		clock = 0;
-		finished = undefined;
+		finished = wanted = fetching = undefined;
+		playback.stop();
 	},
 	tick,
-	dim: () => {}
+	dim: playback.dim,
+	picks: () => {
+		fetching = wanted ?? fetching;
+		const id = wanted?.id;
+		wanted = undefined;
+		return id;
+	}
 };
 
 // --- The cases ----------------------------------------------------------------------------------
@@ -655,7 +697,7 @@ function tape(index: number, title: string, card: Card) {
 		out.position.copy(slot.position).setZ(-S / 2 - CASSETTE.short - 0.03);
 		lid.add(slot, out);
 
-		const held: Case = { group: g, lid, slot, out, lifted: 0 };
+		const held: Case = { id: `tape-${index + 1}`, group: g, lid, slot, out, lifted: 0 };
 		cases[index] = held;
 		// A press on any of it, or on what is in it, is a press on the case.
 		const pressed = () => press(held);
@@ -671,8 +713,12 @@ function tape(index: number, title: string, card: Card) {
 			tick: () => false,
 			dim: () => {},
 			lifted: (share) => {
+				// Sent for by the eject key, it takes the cassette once it is up. Put down again
+				// before it got there, it is not wanted any more.
+				if (fetching === held && share < held.lifted) fetching = undefined;
 				held.lifted = share;
 				if (share < 1 && finished === held) finished = undefined;
+				if (fetching === held && share >= 0.99) press(held);
 			},
 			busy,
 			done: () => {
@@ -707,7 +753,8 @@ const CARDS: Card[] = [
 		cover: yuleCover,
 		behind: yuleSpine,
 		name: 'Yule Swoon',
-		card: { ground: '#f7c4da', ink: '#0d5a31', inside: '#f7d6e4', face: SWASHED }
+		card: { ground: '#f7c4da', ink: '#0d5a31', inside: '#f7d6e4', face: SWASHED },
+		feed: 'https://yuleswoon.com/podcast.xml'
 	}
 ];
 // They lie at the front of the shelf, spines to the front, with the trophy standing behind

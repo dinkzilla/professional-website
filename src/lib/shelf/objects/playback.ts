@@ -1,0 +1,281 @@
+// What the cassette player plays, and what its display shows of it.
+//
+// A cassette may carry a podcast: the address of its feed, which is fetched by the visitor's
+// browser, so that what is on the cassette is whatever the feed has in it at the time. The player
+// plays the newest episode first. The display shows the name of the one that is cued, running
+// across it from right to left, over and over. The back and next keys go from one episode to
+// another, round the ends of the list, and the play and pause keys do as they say. When one
+// ends, the one after it (the next oldest) plays, and the oldest is the end of the tape.
+//
+// The player (see cassette.ts) is told here what its keys do, and the cassettes' moves (see
+// tapes.ts) say here when one has gone in or come out.
+
+import { MeshBasicMaterial, type Object3D } from 'three';
+import { glyph } from '#lib/video-module/oled.ts';
+import { printed } from '../parts.ts';
+
+/** An episode: its name, and where its sound is. */
+interface Recording {
+	title: string;
+	audio: string;
+}
+
+export type Key = 'back' | 'play' | 'pause' | 'next';
+
+// The display is a grid of dots, this many down. A character is five dots across and eight
+// down (the last of them for what hangs below the line), and they are set a dot apart.
+const ROWS = 12;
+const TOP = 2; // dots above a character
+const ADVANCE = 6;
+const DOT = 8; // canvas pixels to a dot, each way
+const STEP_MS = 45; // from one dot to the next, as the name runs across
+const GLASS = '#050d0e';
+const OFF = '#0c2023'; // a dot that is not lit still shows, faintly
+const LIT = '#7df2dc';
+
+let canvas: HTMLCanvasElement | undefined;
+let glow: MeshBasicMaterial | undefined;
+let face: Object3D | undefined; // the part of the player the display is on
+let columns = 0;
+
+// The name being shown, in what the display's font has, and how far across it has run.
+let line = '';
+let run = 0;
+let timer: ReturnType<typeof setInterval> | undefined;
+// While the scene is on a page: has it drawn again.
+let redraw: ((showing?: Object3D) => void) | undefined;
+
+// --- The feeds ----------------------------------------------------------------------------------
+
+// A feed is not fetched again until it is this old.
+const FRESH_MS = 5 * 60 * 1000;
+/** What each feed had in it when it was last fetched, newest first, and when that was asked for. */
+const feeds = new Map<string, { asked: number; episodes: Recording[] }>();
+
+/** The episodes in a feed, newest first. */
+function episodes(xml: string): Recording[] {
+	const feed = new DOMParser().parseFromString(xml, 'text/xml');
+	return [...feed.querySelectorAll('item')]
+		.map((item) => ({
+			title: item.querySelector('title')?.textContent?.trim() ?? '',
+			audio: item.querySelector('enclosure')?.getAttribute('url') ?? '',
+			date: Date.parse(item.querySelector('pubDate')?.textContent ?? '') || 0
+		}))
+		.filter((episode) => /^https?:\/\//.test(episode.audio))
+		.sort((a, b) => b.date - a.date)
+		.map(({ title, audio }) => ({ title, audio }));
+}
+
+/** Fetch a feed, unless it was fetched lately. One that cannot be had is left as it was. */
+function refresh(url: string) {
+	const had = feeds.get(url) ?? { asked: 0, episodes: [] };
+	feeds.set(url, had);
+	if (Date.now() - had.asked < FRESH_MS) return;
+	had.asked = Date.now();
+	fetch(url)
+		.then((response) => (response.ok ? response.text() : Promise.reject(response.status)))
+		.then((xml) => {
+			had.episodes = episodes(xml);
+			// The cassette went in before its feed came: it plays now.
+			if (seated && feed === url && !list.length) inserted();
+		})
+		.catch(() => {
+			// It is asked for again the next time it is wanted.
+			had.asked = 0;
+		});
+}
+
+/** There is a cassette that carries this feed. */
+export function carries(url: string) {
+	if (!feeds.has(url)) feeds.set(url, { asked: 0, episodes: [] });
+	// A scene built while another is already on its page.
+	if (redraw) refresh(url);
+}
+
+// --- The display --------------------------------------------------------------------------------
+
+/** A name as the display can show it: its font has only the plain characters. */
+const plain = (text: string) =>
+	text
+		.normalize('NFKD')
+		.replace(/[̀-ͯ]/g, '')
+		.replace(/[‘’]/g, "'")
+		.replace(/[“”]/g, '"')
+		.replace(/[–—]/g, '-')
+		.replace(/…/g, '...');
+
+function paint() {
+	if (!canvas || !glow) return;
+	const c = canvas.getContext('2d')!;
+	c.fillStyle = GLASS;
+	c.fillRect(0, 0, canvas.width, canvas.height);
+	for (let x = 0; x < columns; x++) {
+		// The name comes in at the right-hand edge: this is how far along it this column of dots is.
+		const along = x - columns + run;
+		const within = along % ADVANCE;
+		const rows =
+			line && along >= 0 && along < line.length * ADVANCE && within < 5
+				? parseInt(glyph(line.charCodeAt(Math.floor(along / ADVANCE))).slice(within * 2, within * 2 + 2), 16)
+				: 0;
+		for (let y = 0; y < ROWS; y++) {
+			const row = y - TOP;
+			c.fillStyle = row >= 0 && row < 8 && rows & (1 << row) ? LIT : OFF;
+			c.fillRect(x * DOT + 1, y * DOT + 1, DOT - 2, DOT - 2);
+		}
+	}
+	glow.map!.needsUpdate = true;
+	redraw?.(face);
+}
+
+/** Run the name across the display for as long as there is one and the scene is on a page. */
+function running() {
+	const on = !!line && !!redraw;
+	if (on && !timer) {
+		timer = setInterval(() => {
+			// Once the last of it has gone off the left-hand edge, it comes in again.
+			run = (run + 1) % (columns + line.length * ADVANCE);
+			paint();
+		}, STEP_MS);
+	} else if (!on && timer) {
+		clearInterval(timer);
+		timer = undefined;
+	}
+}
+
+function show(text: string) {
+	line = plain(text);
+	run = 0;
+	paint();
+	running();
+}
+
+/**
+ * What the display's glass is made of, for a glass `w` by `h`. It gives out light of its own, so
+ * it is not lit by the room.
+ */
+export function readout(w: number, h: number) {
+	columns = Math.round((w / h) * ROWS);
+	canvas = document.createElement('canvas');
+	canvas.width = columns * DOT;
+	canvas.height = ROWS * DOT;
+	glow = new MeshBasicMaterial({ map: printed(canvas), toneMapped: false });
+	paint();
+	return glow;
+}
+
+/** The part of the player the display is on: a name is only worth running across it in view. */
+export function shownOn(part: Object3D) {
+	face = part;
+}
+
+// --- The sound ----------------------------------------------------------------------------------
+
+let sound: HTMLAudioElement | undefined;
+let feed: string | undefined; // of the cassette that is in the player, or on its way in
+let list: Recording[] = [];
+let at = 0;
+let seated = false; // the cassette is in, and the door is shut on it
+let playing = false; // it is meant to be playing, whether or not any of it has arrived yet
+
+function player() {
+	if (sound) return sound;
+	sound = new Audio();
+	sound.preload = 'auto';
+	// At the end of one, the one after it plays. The last is the end of the tape.
+	sound.addEventListener('ended', () => {
+		if (!seated) return;
+		if (at < list.length - 1) cue(at + 1);
+		else playing = false;
+	});
+	return sound;
+}
+
+function play() {
+	playing = true;
+	// Refused (a browser that will not play what was not asked for), or cut short by a pause: it
+	// is left silent, and the play key asks again.
+	player().play().catch(() => {});
+}
+
+/** Go to this one of the cassette's episodes, playing it if the player was playing. */
+function cue(index: number) {
+	at = index;
+	player().src = list[at].audio;
+	show(list[at].title);
+	if (playing) play();
+}
+
+/**
+ * A cassette that carries this feed, if any, is on its way in. This is called as the press that
+ * sent it is dealt with, which is the one time a browser lets sound be started: its player is
+ * started and stopped at once, so that it may be started again, without a press, when the
+ * cassette is in.
+ */
+export function coming(url: string | undefined) {
+	feed = url;
+	list = [];
+	if (!url) return;
+	refresh(url);
+	const newest = feeds.get(url)?.episodes[0];
+	if (!newest) return;
+	const audio = player();
+	audio.src = newest.audio;
+	audio.play().catch(() => {});
+	audio.pause();
+}
+
+/** The cassette that was coming is in, and the door is shut on it: it plays from the newest. */
+export function inserted() {
+	seated = true;
+	list = (feed && feeds.get(feed)?.episodes) || [];
+	// Its feed has not come yet: it plays when it does (see refresh).
+	if (!list.length) return;
+	playing = true;
+	cue(0);
+}
+
+/** The cassette is on its way out, or there is none. */
+export function ejected() {
+	seated = false;
+	playing = false;
+	feed = undefined;
+	list = [];
+	if (sound) {
+		sound.pause();
+		sound.removeAttribute('src');
+		sound.load();
+	}
+	show('');
+}
+
+/** One of the player's keys was pressed. Without a cassette that has something on it, none does anything. */
+export function pressed(key: Key) {
+	if (!seated || !list.length) return;
+	if (key === 'play') play();
+	else if (key === 'pause') {
+		playing = false;
+		sound?.pause();
+	} else cue((at + (key === 'next' ? 1 : list.length - 1)) % list.length);
+}
+
+// --- With the scene -----------------------------------------------------------------------------
+
+/** The scene has been put on a page: the feeds are fetched, ahead of a cassette going in. */
+export function start(ask: (showing?: Object3D) => void) {
+	redraw = ask;
+	for (const url of feeds.keys()) refresh(url);
+	running();
+}
+
+/** The scene has been taken off its page: the player is paused, and the play key starts it again. */
+export function stop() {
+	redraw = undefined;
+	running();
+	playing = false;
+	sound?.pause();
+}
+
+/** The room's lights are down by this share, and the display with them. */
+export function dim(share: number) {
+	glow?.color.setScalar(1 - share);
+}
