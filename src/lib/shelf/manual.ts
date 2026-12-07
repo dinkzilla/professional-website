@@ -1,7 +1,8 @@
 // The printing of the manual that is in the game's box (see objects/mothersheet.ts, which makes the booklet):
 // its cover, in the box's own black and gold, and its pages, which are white, as the site they are
-// about is. What the pages say is in the catalogue. Every page sends its reader to the site: in
-// what it says, and in a black band along its foot, and each mention of the address is a link.
+// about is. What the pages say is in the catalogue. Every page sends its reader to the site in a
+// black band along its foot, and each mention of an address, there or in what a page says, is a
+// link.
 
 import manrope from '@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2?url';
 import martian from '@fontsource-variable/martian-mono/files/martian-mono-latin-wght-normal.woff2?url';
@@ -143,15 +144,22 @@ function cover(manual: Manual) {
 	c.strokeRect(inset, plate.top, W - 2 * inset, plate.bottom - plate.top);
 
 	const middle = W / 2;
-	let y = plate.top + 104;
-	type(c, mono(25, 700), 11, 'center');
-	c.fillStyle = GOLD;
-	c.fillText(manual.kind.toUpperCase(), middle + 5, y);
-
 	// The name, in the face the site sets it in: all fine stripes, and as wide as the plate allows.
 	const name = manual.title.toUpperCase();
 	const display = (px: number) => `${px}px ${DISPLAY}`;
 	const size = fitted(c, name, display, W - 2 * inset - 150, 190);
+	type(c, sans(37, 500), 0, 'center');
+	const tagline = broken(c, manual.tagline, 720, () => sans(37, 500));
+
+	// All that is on the plate, from the top of its first line to the foot of the address, is put
+	// in the middle of it, a little nearer the top than the bottom.
+	const KIND = 18; // how tall the capitals of the first line are
+	const all = KIND + size * 1.12 + 62 + 28 + 52 * tagline.length + 62 + 84;
+	let y = plate.top + (plate.bottom - plate.top - all) / 2 - 10 + KIND;
+	type(c, mono(25, 700), 11, 'center');
+	c.fillStyle = GOLD;
+	c.fillText(manual.kind.toUpperCase(), middle + 5, y);
+
 	type(c, display(size), 0, 'center');
 	y += size * 1.12;
 	c.fillStyle = WHITE;
@@ -164,7 +172,7 @@ function cover(manual: Manual) {
 	type(c, sans(37, 500), 0, 'center');
 	c.fillStyle = WHITE;
 	y += 28;
-	for (const row of broken(c, manual.tagline, 720, () => sans(37, 500))) {
+	for (const row of tagline) {
 		y += 52;
 		c.fillText(row.join(' '), middle, y);
 	}
@@ -179,7 +187,7 @@ function cover(manual: Manual) {
 	c.fillStyle = BLACK;
 	c.fillText(address, middle - 20, chip.y + 55);
 	away(c, chip.x + chip.w - 66, chip.y + 30, 24, BLACK);
-	links.push(linked(manual, chip.x, chip.y, chip.w, chip.h));
+	links.push(linked(manual.site.href, chip.x, chip.y, chip.w, chip.h));
 
 	// How it is opened, on a tab that breaks the frame's bottom line.
 	const hint = 'TAP TO OPEN';
@@ -194,28 +202,46 @@ function cover(manual: Manual) {
 	return { canvas, links };
 }
 
-/** The part of a page that is a link to the site: this rectangle of it, in px. */
-function linked(manual: Manual, x: number, y: number, w: number, h: number): Link {
-	return { href: manual.site.href, u: [x / W, (x + w) / W], v: [1 - (y + h) / H, 1 - y / H] };
+/** The part of a page that is a link to `href`: this rectangle of it, in px. */
+function linked(href: string, x: number, y: number, w: number, h: number): Link {
+	return { href, u: [x / W, (x + w) / W], v: [1 - (y + h) / H, 1 - y / H] };
+}
+
+/**
+ * `text` without the links written in it, [so](https://example.com), and where each word of
+ * those goes: by the word's place in what is left.
+ */
+function unlinked(text: string) {
+	const hrefs = new Map<number, string>();
+	let plain = '';
+	let from = 0;
+	for (const found of text.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)) {
+		plain += text.slice(from, found.index);
+		const first = plain.split(' ').length - 1;
+		found[1].split(' ').forEach((_, at) => hrefs.set(first + at, found[2]));
+		plain += found[1];
+		from = found.index + found[0].length;
+	}
+	return { plain: plain + text.slice(from), hrefs };
 }
 
 /**
  * `text` broken into lines of words no wider than `width`, where each word is set in the font
- * that `face` gives for it. A word is not left on the last line by itself if the line before can
- * spare one to go with it.
+ * that `face` gives for it and its place in the text. A word is not left on the last line by
+ * itself if the line before can spare one to go with it.
  */
-function broken(c: Context, text: string, width: number, face: (word: string) => string) {
-	const wide = (word: string) => {
-		c.font = face(word);
+function broken(c: Context, text: string, width: number, face: (word: string, at: number) => string) {
+	const wide = (word: string, at: number) => {
+		c.font = face(word, at);
 		return c.measureText(word).width;
 	};
-	c.font = face('');
+	c.font = face('', -1);
 	const space = c.measureText(' ').width;
 	const rows: string[][] = [[]];
 	let used = 0;
-	for (const word of text.split(' ')) {
+	for (const [at, word] of text.split(' ').entries()) {
 		const row = rows[rows.length - 1];
-		const takes = wide(word);
+		const takes = wide(word, at);
 		if (row.length && used + space + takes > width) {
 			rows.push([word]);
 			used = takes;
@@ -235,24 +261,29 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 	const { canvas, c } = sheet();
 	let links: Link[] = [];
 	const site = manual.site.name.toLowerCase();
-	const names = (word: string) => word.toLowerCase().includes(site);
 
 	/**
 	 * A paragraph, ragged on the right, its top at `y`: how tall it came out. Wherever it names the
-	 * site, the name is heavier, underlined in gold, and a link.
+	 * site, and wherever a link is written in it, the words are heavier, underlined in gold, and a
+	 * link.
 	 */
 	const para = (text: string, x: number, y: number, width: number, size: number, leading: number, color = SOFT, weight = 500) => {
-		const face = (word: string) => sans(size, names(word) ? 800 : weight);
-		type(c, face(''));
+		const { plain, hrefs } = unlinked(text);
+		const goes = (word: string, at: number) =>
+			hrefs.get(at) ?? (word.toLowerCase().includes(site) ? manual.site.href : undefined);
+		const face = (word: string, at: number) => sans(size, goes(word, at) ? 800 : weight);
+		type(c, face('', -1));
 		const space = c.measureText(' ').width;
-		const rows = broken(c, text, width, face);
+		const rows = broken(c, plain, width, face);
+		let nth = 0;
 		rows.forEach((row, at) => {
 			const base = y + size * 0.8 + at * leading;
 			let wx = x;
 			for (const word of row) {
-				c.font = face(word);
+				const href = goes(word, nth);
+				c.font = face(word, nth++);
 				const takes = c.measureText(word).width;
-				if (names(word)) {
+				if (href) {
 					// Whatever punctuation follows the name is not part of it.
 					const [, name, rest] = word.match(/^(.*?)([.,:;!?]*)$/)!;
 					const named = c.measureText(name).width;
@@ -262,7 +293,7 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 					c.fillRect(wx, base + size * 0.16, named, Math.max(3, size * 0.09));
 					c.fillStyle = color;
 					c.fillText(rest, wx + named, base);
-					links.push(linked(manual, wx - 10, base - size - 6, named + 20, size + 24));
+					links.push(linked(href, wx - 10, base - size - 6, named + 20, size + 24));
 				} else {
 					c.fillStyle = color;
 					c.fillText(word, wx, base);
@@ -290,8 +321,19 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 		return from ? (from.naturalWidth * w) / (from.naturalHeight * h) : 1.6;
 	};
 
-	/** A picture, in a keyline, standing a little off the page. Its caption is under it, if wanted. */
-	const picture = (figure: Figure, x: number, y: number, w: number, h: number, captioned = true) => {
+	/** The size of a picture's caption: as small as it takes to go under a picture `w` wide on one line. */
+	const captionSize = (figure: Figure, w: number) => {
+		type(c, mono(19, 700), 2.7);
+		const tag = c.measureText(`FIG. ${numbering.figure}  `).width;
+		type(c, mono(19, 500), 2.7);
+		return Math.min(19, (19 * (w - tag)) / c.measureText(figure.caption.toUpperCase()).width);
+	};
+
+	/**
+	 * A picture, in a keyline, standing a little off the page. Its caption is under it, if wanted,
+	 * at the size given or else the size that fits.
+	 */
+	const picture = (figure: Figure, x: number, y: number, w: number, h: number, captioned = true, size?: number) => {
 		const from = art.get(figure.art);
 		c.fillStyle = 'rgb(17 17 19 / 0.16)';
 		c.fillRect(x + 12, y + 12, w, h);
@@ -317,12 +359,8 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 		c.lineWidth = 3;
 		c.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
 		if (!captioned) return h;
+		size ??= captionSize(figure, w);
 		const number = `Fig. ${numbering.figure++}`;
-		// As small as it takes to go under its picture on one line.
-		type(c, mono(19, 700), 2.7);
-		const tag = c.measureText(`${number.toUpperCase()}  `).width;
-		type(c, mono(19, 500), 2.7);
-		const size = Math.min(19, (19 * (w - tag)) / c.measureText(figure.caption.toUpperCase()).width);
 		const at = x + label(number, x, y + h + 44, OCHRE, size);
 		type(c, mono(size, 500), size * 0.14);
 		c.fillStyle = SOFT;
@@ -350,8 +388,10 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 			const gap = 40;
 			const [a, b] = block.figures.map(shape);
 			const h = (WIDE - gap) / (a + b);
-			picture(block.figures[0], EDGE, y, a * h, h);
-			return picture(block.figures[1], EDGE + a * h + gap, y, b * h, h);
+			// Both captions at the size of the smaller, so that the two read as a pair.
+			const size = Math.min(captionSize(block.figures[0], a * h), captionSize(block.figures[1], b * h));
+			picture(block.figures[0], EDGE, y, a * h, h, true, size);
+			return picture(block.figures[1], EDGE + a * h + gap, y, b * h, h, true, size);
 		},
 		steps: (block, y) => {
 			// A numeral in the site's own face to each, and a fine rule between one and the next.
@@ -375,7 +415,7 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 			return y - 30 - from;
 		},
 		rows: (block, y) => {
-			const across = 400;
+			const across = 460;
 			const gap = 44;
 			const from = y;
 			for (const row of block.rows) {
@@ -430,8 +470,11 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 			const address = manual.site.name.toUpperCase();
 			const display = (px: number) => `${px}px ${DISPLAY}`;
 			const size = fitted(c, address, display, WIDE - 2 * pad, 150);
-			const under = () => para(block.under, EDGE + pad, y + pad + 52 + size * 1.2, WIDE - 2 * pad, 27, 39, GOLD);
-			const h = pad + 52 + size * 1.2 + under() + pad - 8;
+			const said = block.under;
+			const under = () =>
+				said ? para(said, EDGE + pad, y + pad + 52 + size * 1.2, WIDE - 2 * pad, 27, 39, GOLD) : 0;
+			// With nothing under it, the address stands as far off the plate's foot as off its sides.
+			const h = said ? pad + 52 + size * 1.2 + under() + pad - 8 : pad + 40 + size + pad + 6;
 			c.fillStyle = BLACK;
 			c.fillRect(EDGE, y, WIDE, h);
 			label(block.over, EDGE + pad, y + pad + 22, GOLD, 22);
@@ -440,7 +483,7 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 			c.fillStyle = WHITE;
 			c.fillText(address, EDGE + pad - size * 0.03, y + pad + 40 + size);
 			under();
-			links.push(linked(manual, EDGE, y, WIDE, h));
+			links.push(linked(manual.site.href, EDGE, y, WIDE, h));
 			return h;
 		}
 	};
@@ -486,14 +529,14 @@ function page(manual: Manual, content: ManualPage, n: number, count: number, num
 		c.fillStyle = BLACK;
 		c.fillRect(0, top, W, BAND);
 		const base = top + 77;
-		let x = EDGE + label('Free to use at', EDGE, base - 3, GOLD, 19) + 24;
+		let x = EDGE + label('Try it at', EDGE, base - 3, GOLD, 19) + 24;
 		type(c, mono(35, 800), 2.5);
 		const address = manual.site.name.toUpperCase();
 		c.fillStyle = WHITE;
 		c.fillText(address, x, base);
 		x += c.measureText(address).width + 14;
 		away(c, x, base - 26, 22, GOLD);
-		links.push(linked(manual, EDGE - 20, top + 14, x + 22 + 40 - EDGE, BAND - 28));
+		links.push(linked(manual.site.href, EDGE - 20, top + 14, x + 22 + 40 - EDGE, BAND - 28));
 
 		// Which page this is of how many, between the ways to the one before and the one after.
 		const where = `${n} / ${count}`;

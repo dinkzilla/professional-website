@@ -55,6 +55,13 @@ const FUR = {
 	comb: 0.25,
 	wrap: 0.12, // how far round from the light a hair is still lit: fur has no hard edge to its shade
 	rim: 0.3, // and how much further round the tips of the hairs are, which stand out of his shade into the light
+	// But not low on his flank from his tail's tip back. That stretch of him leans back behind his tail, and
+	// would take the sun that comes over his back all the way down his shaded side, which then has no shade:
+	// the rest of him is in its way there. So none of this below the first of these heights (his own metres),
+	// all of it above the second, and that only from about the first of `behind` back along him (all of it
+	// forward of that: his face and foreleg are low too, and do take it).
+	over: [0.03, 0.08],
+	behind: [-0.02, 0.06],
 	// The light that the sunlit floor throws back up at him, at full strength (it dims with the room).
 	bounce: new Color(0.25, 0.18, 0.13)
 };
@@ -67,7 +74,9 @@ const LAIN = {
 	// The shade is two, one over the other, each soft over about this far and this dark at its deepest:
 	close: { soft: 0.004, dark: 0.6 }, // the dark line right where his coat meets the boards
 	round: { soft: 0.02, dark: 0.35 }, // and the dimness round him, where he hides some of the room from them
-	up: 0.03, // how far up him his own foot is shaded
+	// How far up him his own foot is shaded here. Not far: his colour has the shade of his own hollows worked
+	// into it where he meets the floor and along his tail (bake.mjs), and this is only the last of the light going.
+	up: 0.022,
 	direct: 0.5, // how much of a lamp's or the sun's light the very foot of his coat loses, where it faces down
 	indirect: 0.85 // and how much of the light of the room at large
 };
@@ -134,6 +143,7 @@ function coat(map: Texture, normalMap: Texture, shells: boolean, breath: { value
 				attribute vec4 _fur;
 				varying float vThick;
 				varying float vHeight;
+				varying float vAlong;
 				#ifdef FUR_SHELL
 					attribute float shell;
 					varying float vShell;
@@ -152,7 +162,8 @@ function coat(map: Texture, normalMap: Texture, shells: boolean, breath: { value
 					transformed += ( normal * shell + _fur.xyz * ( ${FUR.comb.toFixed(2)} * shell * shell ) ) * vThick;
 					vShell = shell;
 				#endif
-				vHeight = transformed.y;`
+				vHeight = transformed.y;
+				vAlong = position.x;`
 			);
 		shader.fragmentShader = shader.fragmentShader
 			.replace(
@@ -161,6 +172,7 @@ function coat(map: Texture, normalMap: Texture, shells: boolean, breath: { value
 				uniform vec3 bounce;
 				varying float vThick;
 				varying float vHeight;
+				varying float vAlong;
 				#ifdef FUR_SHELL
 					varying float vShell;
 				#endif
@@ -176,6 +188,7 @@ function coat(map: Texture, normalMap: Texture, shells: boolean, breath: { value
 					#else
 						float wrap = ${FUR.wrap.toFixed(2)};
 					#endif
+					wrap *= mix( 1.0, smoothstep( ${FUR.over[0].toFixed(3)}, ${FUR.over[1].toFixed(3)}, vHeight ), smoothstep( ${FUR.behind[0].toFixed(3)}, ${FUR.behind[1].toFixed(3)}, vAlong ) );
 					return saturate( ( dotNL + wrap ) / ( 1.0 + wrap ) ) * ( 1.0 - ${LAIN.direct.toFixed(2)} * shut );
 				}
 				#ifdef FUR_SHELL

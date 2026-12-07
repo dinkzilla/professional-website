@@ -252,10 +252,238 @@ function spreadLines(c: CanvasRenderingContext2D, text: string, width: number, i
 	return out;
 }
 
+// What whoever kept the clipping has drawn on its photograph in red marker: a ring round one of
+// the people in it, an arrow to it and one to another of them, and by each a word for who that is. All of it is in the
+// photograph's own pixels, so it stays on them however the picture is cropped.
+// How much of their colour the two of them are given back in a photograph that is otherwise black
+// and white: none of it at 0, when they are as grey as everyone else, and all of it at 1.
+const TINT = 0.6;
+
+type Point = [number, number];
+type Mark = {
+	// `under` is how many of the word's letters are underlined, from the first.
+	word: { text: string; at: Point; high: number; tilt: number; under?: number };
+	ring?: { at: Point; rx: number; ry: number };
+	// `bow` is how far the arrow's line stands off straight, as a share of its length, and to
+	// which side.
+	arrow?: { from: Point; to: Point; bow: number };
+};
+const MARKS: Mark[] = [
+	// Crouched low in the middle of the dig, half behind the one bending over. The word is up on
+	// the pale sand, underlined, with an arrow down to the ring.
+	{
+		ring: { at: [425, 510], rx: 78, ry: 88 },
+		arrow: { from: [448, 358], to: [444, 410], bow: -0.16 },
+		word: { text: 'ME!', at: [362, 298], high: 60, tilt: -0.04, under: 2 }
+	},
+	// Standing at the right in a straw hat. The word is on the bare slope beside her, written
+	// uphill, and the arrow starts under its second k.
+	{
+		arrow: { from: [963, 230], to: [1058, 298], bow: 0.16 },
+		word: { text: 'Kiki', at: [876, 242], high: 60, tilt: -0.35 }
+	}
+];
+
+// The letters those words are written in, each as the strokes of a pen: in a square as high as a
+// capital, from its top (0) to the line it stands on (1), and `w` of that wide.
+const HAND: Record<string, { w: number; strokes: Point[][] }> = {
+	M: {
+		w: 0.9,
+		strokes: [
+			[
+				[0.02, 1],
+				[0.1, 0],
+				[0.45, 0.7],
+				[0.82, 0],
+				[0.9, 1]
+			]
+		]
+	},
+	E: {
+		w: 0.6,
+		strokes: [
+			[
+				[0.58, 0.02],
+				[0.04, 0],
+				[0, 1],
+				[0.6, 0.98]
+			],
+			[
+				[0.03, 0.5],
+				[0.46, 0.48]
+			]
+		]
+	},
+	// Not a line over a dot but a thin triangle on its point, gone over once down the middle so
+	// that it is filled in, over a dot.
+	'!': {
+		w: 0.28,
+		strokes: [
+			[
+				[0, -0.08],
+				[0.28, -0.06],
+				[0.13, 0.7],
+				[0.01, -0.06]
+			],
+			[
+				[0.13, 0.02],
+				[0.14, 0.4]
+			],
+			[
+				[0.12, 0.97],
+				[0.14, 1.0]
+			]
+		]
+	},
+	K: {
+		w: 0.62,
+		strokes: [
+			[
+				[0.04, 0],
+				[0, 1]
+			],
+			[
+				[0.58, 0.02],
+				[0.05, 0.6],
+				[0.62, 1]
+			]
+		]
+	},
+	i: {
+		w: 0.1,
+		strokes: [
+			[
+				[0.06, 0.46],
+				[0.03, 1]
+			],
+			[
+				[0.07, 0.2],
+				[0.08, 0.23]
+			]
+		]
+	},
+	k: {
+		w: 0.44,
+		strokes: [
+			[
+				[0.04, 0.02],
+				[0, 1]
+			],
+			[
+				[0.4, 0.44],
+				[0.04, 0.74],
+				[0.44, 1]
+			]
+		]
+	}
+};
+
+/**
+ * Draw the MARKS with a pen `pen` wide, onto a photograph whose pixels are the units that are
+ * set. The hand is not steady, but it is the same hand every time.
+ */
+function marker(c: CanvasRenderingContext2D, pen: number) {
+	let seed = 29;
+	const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+	const strokes: Point[][] = [];
+	for (const { ring, arrow, word } of MARKS) {
+		if (ring) {
+			// Round a little more than once, leaning, and wider as it goes: the end of it misses
+			// the start.
+			const { at, rx, ry } = ring;
+			const lean = -0.12;
+			const line: Point[] = [];
+			for (let n = 0; n <= 60; n++) {
+				const u = n / 60;
+				const a = -2.3 + u * 1.13 * 2 * Math.PI;
+				const r = 0.95 + 0.11 * u + 0.025 * Math.sin(a * 2 + 1);
+				const x = rx * r * Math.cos(a);
+				const y = ry * r * Math.sin(a);
+				line.push([at[0] + x * Math.cos(lean) - y * Math.sin(lean), at[1] + x * Math.sin(lean) + y * Math.cos(lean)]);
+			}
+			strokes.push(line);
+		}
+		if (arrow) {
+			// A bowed line, and at the end of it two short ones back from the point.
+			const { from, to, bow } = arrow;
+			const mid: Point = [
+				(from[0] + to[0]) / 2 - (to[1] - from[1]) * bow,
+				(from[1] + to[1]) / 2 + (to[0] - from[0]) * bow
+			];
+			const line: Point[] = [];
+			for (let n = 0; n <= 16; n++) {
+				const u = n / 16;
+				const along = (i: 0 | 1) => (1 - u) ** 2 * from[i] + 2 * u * (1 - u) * mid[i] + u * u * to[i];
+				line.push([along(0), along(1)]);
+			}
+			strokes.push(line);
+			const back = Math.atan2(mid[1] - to[1], mid[0] - to[0]);
+			// No longer than suits the arrow.
+			const head = Math.min(30, 0.42 * Math.hypot(to[0] - from[0], to[1] - from[1]));
+			for (const turn of [-0.55, 0.5]) {
+				const long = head * (0.9 + 0.25 * random());
+				const barb: Point = [to[0] + long * Math.cos(back + turn), to[1] + long * Math.sin(back + turn)];
+				strokes.push([barb, to]);
+			}
+		}
+		// The word, from where its first letter stands: no letter quite on the line, nor quite
+		// the shape of the last one like it.
+		const { text, at, high, tilt } = word;
+		// A point of the word, given in capitals' heights from the foot of its first letter.
+		const put = (x: number, y: number): Point => [
+			at[0] + (x * Math.cos(tilt) - y * Math.sin(tilt)) * high,
+			at[1] + (x * Math.sin(tilt) + y * Math.cos(tilt)) * high
+		];
+		let along = 0;
+		let under = word.under ?? 0;
+		for (const letter of text) {
+			const glyph = HAND[letter];
+			if (!glyph) continue;
+			const drop = (random() - 0.5) * 0.08;
+			for (const stroke of glyph.strokes) {
+				strokes.push(
+					stroke.map(([gx, gy]) =>
+						put(along + gx + (random() - 0.5) * 0.05, gy - 1 + drop + (random() - 0.5) * 0.05)
+					)
+				);
+			}
+			along += glyph.w + 0.24;
+			// Under the last of the letters that are underlined, and well clear of them, the line:
+			// there, back and there again without the pen being lifted, and far enough apart to
+			// tell one from the next.
+			if (--under === 0) {
+				const end = along - 0.24;
+				strokes.push(
+					[
+						[-0.05, 0.36],
+						[end + 0.05, 0.3],
+						[0, 0.72],
+						[end - 0.02, 0.66]
+					].map(([x, y]) => put(x + (random() - 0.5) * 0.05, y + (random() - 0.5) * 0.03))
+				);
+			}
+		}
+	}
+	// Marker ink is not opaque: the print shows through it, and it is darker where it crosses
+	// itself.
+	c.save();
+	c.globalCompositeOperation = 'multiply';
+	c.strokeStyle = 'rgb(196 22 28 / 0.92)';
+	c.lineWidth = pen;
+	c.lineCap = 'round';
+	c.lineJoin = 'round';
+	for (const line of strokes) {
+		c.beginPath();
+		for (const [x, y] of line) c.lineTo(x, y);
+		c.stroke();
+	}
+	c.restore();
+}
+
 /**
  * The side of the clipping that was cut out to be kept: the article's headline over what it is
- * about and whose it is, its photograph, and as much of its opening as there is paper for, in two
- * columns, down to the foot.
+ * about and whose it is, its photograph in black and white with what has been drawn on it since
+ * (see MARKS), and as much of its opening as there is paper for, in two columns, down to the foot.
  */
 function clippingFront(article: Article) {
 	const { canvas, c, W, H } = newsprint(false);
@@ -412,21 +640,33 @@ function clippingFront(article: Article) {
 	const first = y + photo.h + under + size * 0.95;
 	const leading = Math.max(size * 1.2, Math.min(size * 1.42, (foot - first) / (deep - 1)));
 
+	// Where the photograph's own pixels are on the sheet, for what is drawn on it afterwards.
+	let fit: { x: number; y: number; scale: number } | undefined;
 	if (clippingPhoto) {
 		const from = clippingPhoto;
 		const scale = Math.max(photo.w / from.naturalWidth, photo.h / from.naturalHeight);
+		// Cropped, it keeps a little more of its foot than of its top, where the people are.
+		fit = {
+			x: edge + (photo.w - from.naturalWidth * scale) / 2,
+			y: y + (photo.h - from.naturalHeight * scale) * 0.4,
+			scale
+		};
 		c.save();
 		c.beginPath();
 		c.rect(edge, y, photo.w, photo.h);
 		c.clip();
-		// Cropped, it keeps a little more of its foot than of its top, where the people are.
-		c.drawImage(
-			from,
-			edge + (photo.w - from.naturalWidth * scale) / 2,
-			y + (photo.h - from.naturalHeight * scale) * 0.4,
-			from.naturalWidth * scale,
-			from.naturalHeight * scale
-		);
+		c.drawImage(from, fit.x, fit.y, from.naturalWidth * scale, from.naturalHeight * scale);
+		// It was taken in colour and is printed in black and white: its tones, and none of its
+		// colour.
+		c.globalCompositeOperation = 'saturation';
+		c.fillStyle = '#808080';
+		c.fillRect(edge, y, photo.w, photo.h);
+		// But for the two who are marked, who have some of theirs back.
+		if (clippingColour) {
+			c.globalCompositeOperation = 'source-over';
+			c.globalAlpha = TINT;
+			c.drawImage(clippingColour, fit.x, fit.y, from.naturalWidth * scale, from.naturalHeight * scale);
+		}
 		c.restore();
 		// Newsprint has no white and no black.
 		c.fillStyle = 'rgb(221 220 214 / 0.18)';
@@ -443,6 +683,14 @@ function clippingFront(article: Article) {
 	c.strokeStyle = 'rgb(34 33 31 / 0.55)';
 	c.lineWidth = 1;
 	c.strokeRect(edge + 0.5, y + 0.5, photo.w - 1, photo.h - 1);
+	// The marker goes on last and is not kept to the photograph: a pen runs over an edge.
+	if (fit) {
+		c.save();
+		c.translate(fit.x, fit.y);
+		c.scale(fit.scale, fit.scale);
+		marker(c, (W * 0.008) / fit.scale);
+		c.restore();
+	}
 	y += photo.h;
 	c.fillStyle = INK;
 	c.font = `italic ${small}px ${SERIF}`;
@@ -859,10 +1107,20 @@ const digSite = Object.values(
 	})
 )[0];
 let clippingPhoto: HTMLImageElement | undefined;
+// The same photograph with nothing in it but the two who are marked on it, who are in colour (see
+// TINT): cut out of it by scripts/colour-people.js. Without it they are as grey as the rest.
+const digSiteColour = Object.values(
+	import.meta.glob<string>('../../assets/dig-site-colour.webp', {
+		eager: true,
+		query: '?url',
+		import: 'default'
+	})
+)[0];
+let clippingColour: HTMLImageElement | undefined;
 
 /**
- * Fetch what the clipping is printed with: its typeface and its photograph. Whatever cannot be had
- * is done without.
+ * Fetch what the clipping is printed with: its typeface, its photograph, and the two people in
+ * that who are in colour. Whatever cannot be had is done without.
  */
 export async function loadClipping() {
 	// Every weight of the clipping's face is in the one file, and its italic in another.
@@ -872,9 +1130,12 @@ export async function loadClipping() {
 	];
 	const photo = new Image();
 	if (digSite) photo.src = digSite;
+	const colour = new Image();
+	if (digSiteColour) colour.src = digSiteColour;
 	await Promise.allSettled([
 		...news.map((each) => each.load().then((loaded) => document.fonts.add(loaded))),
-		digSite ? photo.decode().then(() => (clippingPhoto = photo)) : undefined
+		digSite ? photo.decode().then(() => (clippingPhoto = photo)) : undefined,
+		digSiteColour ? colour.decode().then(() => (clippingColour = colour)) : undefined
 	]);
 }
 

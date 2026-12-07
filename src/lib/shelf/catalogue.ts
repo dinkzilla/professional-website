@@ -30,7 +30,11 @@ export interface Point {
 	text: string;
 }
 
-/** One thing on a page of the manual. They are printed down the page in the order given. */
+/**
+ * One thing on a page of the manual. They are printed down the page in the order given. Whatever
+ * is said in one may link somewhere, written [so](https://example.com); the site's own address is
+ * a link wherever it is named, without that.
+ */
 export type Block =
 	| { kind: 'text'; text: string; lead?: boolean }
 	/** What to do, in order: numbered, down the page. */
@@ -47,8 +51,8 @@ export type Block =
 	| { kind: 'columns'; columns: Point[] }
 	/** Short pieces down the page, each named in the margin. */
 	| { kind: 'list'; list: Point[] }
-	/** Where to go: the site's address, as large as fits, with a line over it and one under. */
-	| { kind: 'call'; over: string; under: string };
+	/** Where to go: the site's address, as large as fits, with a line over it and, if wanted, one under. */
+	| { kind: 'call'; over: string; under?: string };
 
 export interface ManualPage {
 	section: string;
@@ -153,7 +157,7 @@ export const catalogue: Entry[] = [
 		manual: {
 			title: 'Mothersheet',
 			kind: 'Player’s Manual',
-			tagline: 'A character sheet for Mothership that lives in your browser.',
+			tagline: 'A character sheet for the Mothership RPG.',
 			site: { name: 'mothersheet.com', href: 'https://mothersheet.com' },
 			pages: [
 				{
@@ -163,17 +167,14 @@ export const catalogue: Entry[] = [
 						{
 							kind: 'text',
 							lead: true,
-							text: 'Mothersheet is a character sheet for Mothership that lives at mothersheet.com. It rolls your character, tracks everything that changes at the table, and keeps it all between sessions.'
+							// The link is to the game's own site, at its publisher's.
+							text: '[Mothership](https://www.mothershiprpg.com/) is a sci-fi horror tabletop RPG from Tuesday Knight Games. Mothersheet is a character sheet for it that lives at mothersheet.com.'
 						},
-						{ kind: 'figure', figure: { art: 1, caption: 'A finished sheet, in play' } },
 						{
-							kind: 'columns',
-							columns: [
-								{ label: 'Free', text: 'No price and no trial. Open mothersheet.com and start.' },
-								{ label: 'Nothing to install', text: 'It runs in the browser you already have open.' },
-								{ label: 'Anywhere', text: 'Sign in, and your sheet is on whatever computer you sit down at.' }
-							]
-						}
+							kind: 'text',
+							text: 'It rolls your character, tracks everything that changes at the table, and keeps it all between sessions. There is nothing to install, and signing in brings up your sheet on any computer.'
+						},
+						{ kind: 'figure', figure: { art: 1, caption: 'A finished sheet in play mode' } }
 					]
 				},
 				{
@@ -185,27 +186,27 @@ export const catalogue: Entry[] = [
 							steps: [
 								{
 									label: 'Open the site',
-									text: 'Go to mothersheet.com in any browser. That is the whole installation.'
+									text: 'Go to mothersheet.com in any browser.'
 								},
 								{
 									label: 'Sign in with Google',
-									text: 'This is what lets your sheet open from any computer, with no new account to make and no password to remember.'
+									text: 'Your sheet is tied to your Google sign-in, so there is no new account to create and no password to remember.'
 								},
 								{
 									label: 'Follow the wizard',
-									text: 'It walks you through your class, stat adjustments and skills. It rolls every value for you, and hands you a random loadout.'
+									text: 'Choose your class, stat adjustments and skills. The wizard rolls every value and gives you a random loadout.'
 								},
 								{
 									label: 'Start playing',
-									text: 'You land on your finished sheet. Everything on it can still be changed, so nothing the dice gave you is final.'
+									text: 'The wizard ends on your finished sheet. Everything on it can still be changed, so no roll is final.'
 								}
 							]
 						},
 						{
 							kind: 'note',
 							note: {
-								label: 'What is kept',
-								text: 'Your Google ID and the character sheet that goes with it. Nothing else is saved.'
+								label: 'What is stored',
+								text: 'Your Google ID and the character sheet that goes with it. Nothing else.'
 							}
 						}
 					]
@@ -217,11 +218,15 @@ export const catalogue: Entry[] = [
 						{
 							kind: 'text',
 							lead: true,
-							text: 'Whatever is in color is what you can click right now. In play mode that is everything that changes at the table: stress, health, conditions, ammo and your notes.'
+							text: 'The sheet has two modes. In both, whatever is in color is what you can click.'
 						},
 						{
 							kind: 'text',
-							text: 'Click the blue pencil in the top left corner for edit mode. The color moves to everything else: your name, class, stats, saves, skills and how much you can carry.'
+							text: 'Play mode is for the table. The color is on what changes during a session: stress, health, conditions, ammo and notes.'
+						},
+						{
+							kind: 'text',
+							text: 'Edit mode is for the character itself. Click the blue pencil at the top left, and the color moves to everything else: name, class, stats, saves, skills and item slots.'
 						},
 						{
 							kind: 'pair',
@@ -234,12 +239,8 @@ export const catalogue: Entry[] = [
 							kind: 'note',
 							note: {
 								label: 'Saving',
-								text: 'In play mode every change is saved as you make it. In edit mode nothing is saved until you click the save button, which is also the way back to play mode.'
+								text: 'Play mode saves every change as you make it. Edit mode saves nothing until you click the save button, which also returns you to play mode.'
 							}
-						},
-						{
-							kind: 'text',
-							text: 'Roll a throwaway character at mothersheet.com and try both.'
 						}
 					]
 				},
@@ -250,31 +251,27 @@ export const catalogue: Entry[] = [
 						{
 							kind: 'text',
 							lead: true,
-							text: 'You start with an item slot for every five points of Strength, rounded up, and edit mode will raise or lower that, up to ten. Whatever you are not carrying goes in your storage locker.'
+							text: 'You start with one item slot for every five points of Strength, rounded up. Edit mode can raise or lower that, to a maximum of ten. Anything you are not carrying goes in your storage locker.'
 						},
 						{
 							kind: 'rows',
 							rows: [
 								{
 									label: 'Putting it down',
-									text: 'Remove an item and you are asked what becomes of it: drop it for good, or store it in the locker.',
+									text: 'Remove an item and you are asked what to do with it: drop it for good, or store it in the locker.',
 									figure: { art: 3, caption: 'Removing an item' }
 								},
 								{
 									label: 'Picking it up',
-									text: 'An empty slot asks the same question the other way round: a new item, or one back out of storage.',
+									text: 'Click an empty slot to fill it, with a new item or with one from storage.',
 									figure: { art: 4, caption: 'Filling a slot' }
 								},
 								{
 									label: 'The locker',
-									text: 'It has no limit, and remembers the state, quantity and ammo of everything in it. Custom Thingy, here, is an empty custom gun.',
+									text: 'Choosing storage opens the locker. It has no limit, and it remembers the state, quantity and ammo of everything in it: here, one custom gun with no shots left.',
 									figure: { art: 5, caption: 'The storage locker' }
 								}
 							]
-						},
-						{
-							kind: 'text',
-							text: 'Your locker is kept with your sheet at mothersheet.com, so nothing is lost between sessions.'
 						}
 					]
 				},
@@ -285,13 +282,13 @@ export const catalogue: Entry[] = [
 						{
 							kind: 'text',
 							lead: true,
-							text: 'Most of the standard gear is built in. For everything else there are custom items: armor, consumables and weapons of your own.'
+							text: 'Most standard gear is built in. For anything else, make a custom item: armor, a consumable or a weapon.'
 						},
 						{
 							kind: 'pair',
 							figures: [
 								{ art: 6, caption: 'Making custom armor' },
-								{ art: 7, caption: 'Broken armor, waiting on a repair' }
+								{ art: 7, crop: [0, 0.021, 1, 0.979], caption: 'Broken armor, awaiting repair' }
 							]
 						},
 						{
@@ -299,53 +296,48 @@ export const catalogue: Entry[] = [
 							columns: [
 								{
 									label: 'Armor',
-									text: 'Click the armor shield when what you are wearing takes the hit, and it is marked broken. It stays broken until you repair it.'
+									text: 'When your armor takes a hit, click the armor shield to mark it broken. It stays broken until you repair it.'
 								},
 								{
 									label: 'Weapons',
-									text: 'Click the shot count or the lightning bolt to spend a shot. The up arrows reload the weapon from the ammo in your inventory.'
+									text: 'Click the shot count or the lightning bolt to spend a shot. The up arrows reload the weapon from the ammo you are carrying.'
 								}
 							]
-						},
-						{
-							kind: 'text',
-							text: 'See what is already in the armory at mothersheet.com before you build your own.'
 						}
 					]
 				},
 				{
 					section: 'Everything else',
-					headline: 'And the rest of the sheet.',
+					headline: 'The rest of the sheet.',
 					blocks: [
 						{
 							kind: 'list',
 							list: [
 								{
 									label: 'Skills',
-									text: 'The skill tree keeps track of what you are eligible for. The standard skills are all there, and you can add your own.'
+									text: 'The skill tree tracks which skills you qualify for. The standard skills are all included, and you can add your own.'
 								},
 								{
 									label: 'Conditions',
-									text: 'The usual ones are built in, and custom ones cover whatever your Warden comes up with.'
+									text: 'The standard conditions are built in. Add custom ones for anything else your Warden hands out.'
 								},
 								{
 									label: 'Shore leave',
-									text: 'Training and treatment work as they did in the original beta rules. If your table does not use them, they are easy to ignore.'
+									text: 'Training and treatment work as they did in the original beta rules. If your table does not use them, ignore them.'
 								},
 								{
 									label: 'Death',
-									text: 'When your health reaches zero you are given the choice: revive the character, or roll up a new one.'
+									text: 'When your health reaches zero, you choose: revive the character, or roll a new one.'
 								},
 								{
 									label: 'Notes',
-									text: 'A big notes section, for anything else you have going on.'
+									text: 'Room for anything the sheet does not track.'
 								}
 							]
 						},
 						{
 							kind: 'call',
-							over: 'Your sheet is waiting. Free to use at',
-							under: 'There is a donation button on the site for the hosting costs. It is appreciated and never expected.'
+							over: 'Roll a character at'
 						}
 					]
 				}
