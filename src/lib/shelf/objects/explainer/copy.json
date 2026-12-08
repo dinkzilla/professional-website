@@ -1,0 +1,103 @@
+{
+	"name": "Mothersheet",
+	"tagline": "A character sheet for the Mothership RPG.",
+	"game": {
+		"name": "Mothership RPG",
+		"href": "https://www.mothershiprpg.com/"
+	},
+	"sticker": [
+		"Everything",
+		"can be",
+		"edited!"
+	],
+	"modes": [
+		{
+			"name": "Play mode",
+			"lead": "Only edit what play impacts.",
+			"text": "Stress, Health, Conditions, Items, Notes.",
+			"saves": "Saves automatically."
+		},
+		{
+			"name": "Edit mode",
+			"lead": "Edit everything else.",
+			"text": "Stats, Wounds, Trauma Response, Carrying Capacity...",
+			"saves": "Saves manually."
+		}
+	],
+	"diagrams": {
+		"fire": {
+			"name": "Firing Weapons",
+			"holds": 3,
+			"shots": [
+				3,
+				2,
+				1
+			],
+			"of": "of",
+			"fire": "fire"
+		},
+		"reload": {
+			"name": "Reloading",
+			"holds": 3,
+			"left": 0,
+			"ammo": 2,
+			"reload": "reload",
+			"gun": "{left} of {holds}",
+			"boxes": "{count} ammo"
+		},
+		"armor": {
+			"name": "Armor",
+			"rating": 3,
+			"broken": 0,
+			"hit": "Hit",
+			"repair": "Repair"
+		},
+		"locker": {
+			"name": "Storage Locker",
+			"equipment": "Equipment",
+			"locker": "Locker",
+			"rating": 0,
+			"notes": [
+				"Limited Slots",
+				"Unlimited Space"
+			]
+		}
+	},
+	"clickable": [
+		"Color",
+		"means",
+		"clickable!"
+	],
+	"rest": [
+		{
+			"icon": "conditions",
+			"label": "Conditions",
+			"text": "Track treatment progession."
+		},
+		{
+			"icon": "skills",
+			"label": "Skills",
+			"text": "The full skill tree plus custom skill support."
+		},
+		{
+			"icon": "leave",
+			"label": "Shore Leave",
+			"text": "From the beta, because my table liked it."
+		},
+		{
+			"icon": "custom",
+			"label": "Custom Items",
+			"text": "Including consumables, guns, and armor."
+		},
+		{
+			"icon": "cloud",
+			"label": "Cloud saves",
+			"text": "Access from anywhere with a Google sign-in."
+		}
+	],
+	"call": "Roll a character at",
+	"site": {
+		"name": "mothersheet.com",
+		"href": "https://mothersheet.com"
+	}
+}

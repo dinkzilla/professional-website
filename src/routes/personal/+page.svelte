@@ -333,42 +333,24 @@
 			>Read “{article.headline}” at the {article.source.name} →</a
 		>
 	{/if}
-	{#if entry.manual}
-		{@const manual = entry.manual}
+	{#if entry.pad}
+		{@const pad = entry.pad}
 		<article class="unseen">
-			<h2>{manual.title}: {manual.kind}</h2>
-			<p>{manual.tagline}</p>
-			{#each manual.pages as part}
-				<h3>{part.section}: {part.headline}</h3>
-				{#each part.blocks as block}
-					{#if block.kind === 'text'}
-						<p>{block.text}</p>
-					{:else if block.kind === 'figure'}
-						<p>Picture: {block.figure.caption}.</p>
-					{:else if block.kind === 'pair'}
-						{#each block.figures as figure}<p>Picture: {figure.caption}.</p>{/each}
-					{:else if block.kind === 'steps'}
-						<ol>
-							{#each block.steps as step}<li>{step.label}. {step.text}</li>{/each}
-						</ol>
-					{:else if block.kind === 'note'}
-						<p>{block.note.label}: {block.note.text}</p>
-					{:else if block.kind === 'call'}
-						<p>{block.over} {manual.site.name}. {block.under}</p>
-					{:else}
-						{@const points = block.kind === 'rows' ? block.rows : block.kind === 'columns' ? block.columns : block.list}
-						<dl>
-							{#each points as point}
-								<dt>{point.label}</dt>
-								<dd>{point.text}</dd>
-							{/each}
-						</dl>
-					{/if}
+			<h2>{pad.title}</h2>
+			<p>{pad.tagline}</p>
+			<p>{pad.headline}</p>
+			<dl>
+				{#each pad.points as point}
+					<dt>{point.label}</dt>
+					<dd>{point.text}</dd>
 				{/each}
-			{/each}
+			</dl>
+			<p>{pad.note}</p>
+			<p>{pad.call} {pad.site.name}.</p>
+			<p>{pad.under}</p>
 		</article>
-		<a class="way-out third" href={manual.site.href} target="_blank" rel="noopener noreferrer"
-			>Go to {manual.site.name} →</a
+		<a class="way-out third" href={pad.site.href} target="_blank" rel="noopener noreferrer"
+			>Go to {pad.site.name} →</a
 		>
 	{/if}
 	{#if entry.inscription}

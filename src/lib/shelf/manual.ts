@@ -1,4 +1,4 @@
-// The printing of the manual that is in the game's box (see objects/mothersheet.ts, which makes the booklet):
+// The printing of the manual that was in the game's box (see objects/booklet.ts, which makes the booklet):
 // its cover, which is the box's drawing in black and white, and its pages, which are white, as the
 // site they are about is. What the pages say is in the catalogue. Every page sends its reader to the site in a
 // black band along its foot, and each mention of an address, there or in what a page says, is a

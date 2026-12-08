@@ -175,10 +175,32 @@ const PAN_LEFT = { x: PINBOARD.left - 0.3, z: 0 };
 const PAN_RIGHT = { x: CORNER, z: 1.6 };
 // The drift back takes this many seconds, and this many more from as far as the view slides.
 const IDLE_S = 3;
-const COAST_MIN = 60; // px a second: a finger lifted while going slower than this was not a flick...
-const COAST_STALE_S = 0.1; // ...nor was one that had been still this long when it lifted
-const COAST_S = 0.33; // the time in which a coasting view loses all but 1/e of its speed
-const COAST_STOP = 12; // px a second: slower than this it has stopped
+// A finger lifted while going slower than this many px a second was not a flick: it was putting
+// the view where it wanted it, and the view stays there. Faster, the view coasts on, at first with
+// only some of the finger's speed, and with all of it from twice this.
+const COAST_MIN = 150;
+const COAST_STALE_S = 0.04; // nor was a finger flicked that had been still this long when it lifted
+// How fast a finger was going when it lifted is judged from where it was over this many seconds
+// before, and not from its last step alone: a finger rolling off the glass makes a last little
+// jump that is no part of the drag. The places it was count for less the longer ago they were,
+// by 1/e every COAST_RECENT_S, so that a finger slowing down is not taken to be going as fast as
+// it was. Nor do places count from before it last turned back, by more than COAST_TURN_PX.
+const COAST_TRAIL_S = 0.1;
+const COAST_RECENT_S = 0.02;
+const COAST_TURN_PX = 2;
+// A coasting view loses all but 1/e of its speed in this many seconds, as a page flicked on a
+// phone does, near enough: a good flick takes it the length of the wall.
+const COAST_S = 0.5;
+// px a second: slower than this it has stopped. Any slower, and it would be creeping along by
+// less than a px a frame, for as long again, to no purpose a visitor could see.
+const COAST_STOP = 40;
+// A finger on the window while the view coasts faster than this (px a second) is only there to
+// stop it, and is not a tap on what is under it. Slower, the view looks still already.
+const CATCH_MIN = 100;
+// Flicked back toward where the view rests, from out beyond this share of the way from there to
+// the end of the wall, it comes to rest just there: if it would have stopped by itself no further
+// short of there than that share, or anywhere past it short of the other end of the wall.
+const HOME_SHARE = 1 / 3;
 const DRIFT_S = 1.5;
 const DRIFT_FAR_S = 2;
 // What goes on by itself (the air stirring things, the video, the name running across the
@@ -941,18 +963,25 @@ async function createShelf() {
 		const began = stats ? performance.now() : 0;
 		frame = 0;
 		// Real elapsed time, so that a slow device drops frames instead of slowing the motion down.
-		const dt = Math.min((now - (last || now)) / 1000, 0.25);
+		// (Never less than none: a frame may be timed from before the touch that asked for it.)
+		const dt = Math.max(0, Math.min((now - (last || now)) / 1000, 0.25));
 		last = now;
 		let moving = false;
 		let sliding = false; // the view is, which moves no shadow
 		let lift = 0;
 
 		if (coast) {
-			// Losing speed all the while, and stopped dead by the end of the wall.
-			// (Its first frame may have no time in it, and go nowhere: that is not the wall.)
-			const on = pan + coast.v * dt;
-			const to = Math.min(panMax, Math.max(panMin, on));
-			coast.v *= Math.exp(-dt / COAST_S);
+			// Losing speed all the while: as far as it goes in this time at the speed it has then.
+			// It is not let past the end of the wall, nor past where it was sent to come to rest,
+			// which it is slowed to reach just as it stops (see letGo). (The end of the wall may
+			// have moved since, with the window.)
+			const slowed = Math.exp(-dt / coast.takes);
+			const on = pan + coast.v * coast.takes * (1 - slowed);
+			let to = Math.min(panMax, Math.max(panMin, on));
+			coast.v *= slowed;
+			if (coast.end !== undefined && ((to - coast.end) * coast.v > 0 || Math.abs(coast.v) < COAST_STOP)) {
+				to = Math.min(panMax, Math.max(panMin, coast.end));
+			}
 			if (to !== on || Math.abs(coast.v) < COAST_STOP) {
 				coast = undefined;
 				rest();
@@ -1114,11 +1143,15 @@ async function createShelf() {
 	const pointer = new Vector2();
 	// The press now on the window. One that caught the view as it coasted only stops it.
 	let down: { x: number; y: number; id: number; caught?: boolean } | undefined;
-	// A finger sliding the view: where it was, and the view was, when it began to.
-	// A finger sliding the view: where it began and from what, and how fast it is going (px a
-	// second) as of when (ms, by the events' clock).
-	let panning: { id: number; x: number; from: number; last: number; at: number; v: number } | undefined;
-	let coast: { v: number } | undefined; // the view carrying on by itself after a flick
+	// A finger sliding the view: where it was, and the view was, when it began to (or when it last
+	// came back off the end of the wall).
+	let panning: { id: number; x: number; from: number } | undefined;
+	// Where the finger on the window has been lately, from when it came down (ms by the events'
+	// clock, px): how fast it was going when it lifted is judged from this (see flung).
+	let trail: { t: number; x: number }[] = [];
+	// The view carrying on by itself after a flick, in px a second, losing all but 1/e of that
+	// every `takes` seconds, and where it was sent to come to rest, if it was (see letGo).
+	let coast: { v: number; takes: number; end?: number } | undefined;
 	// The view on its way back to rest, from where it was let go, and how far through that it is.
 	let drift: { from: number; t: number; takes: number } | undefined;
 
@@ -1215,15 +1248,77 @@ async function createShelf() {
 	const CLICK_PX = 12;
 	let turning: { control: Control; id: number; y: number; turned: boolean } | undefined;
 
-	function letGo() {
+	/**
+	 * How fast the finger sliding the view was going when it lifted, at `at` (ms by the events'
+	 * clock), in px a second: the slope of the straight line that comes nearest to the places it
+	 * was lately (see COAST_TRAIL_S). One that had been still a moment before was not flicked.
+	 */
+	function flung(at: number) {
+		let lately = trail.filter((was) => was.t >= at - COAST_TRAIL_S * 1000);
+		const latest = lately[lately.length - 1];
+		if (!latest || at - latest.t > COAST_STALE_S * 1000) return 0;
+		// The way it was going at the last: from the last place it was that is not where it lifted.
+		// (However far apart in time those are: a phone that is slow to draw is slow to tell.)
+		let before = lately.length - 2;
+		while (before >= 0 && Math.abs(lately[before].x - latest.x) <= 0.5) before--;
+		if (before < 0) return 0;
+		const way = Math.sign(latest.x - lately[before].x);
+		// And where it last turned back from going the other way.
+		let back = latest.x; // as far back the other way as it has been since
+		let from = lately.length - 1;
+		for (; from > 0; from--) {
+			const x = lately[from - 1].x;
+			if (way * (x - back) > COAST_TURN_PX) break;
+			back = way > 0 ? Math.min(back, x) : Math.max(back, x);
+		}
+		lately = lately.slice(from);
+		if (latest.t - lately[0].t < 10) return 0;
+		const weights = lately.map((was) => Math.exp((was.t - at) / (COAST_RECENT_S * 1000)));
+		const all = weights.reduce((sum, w) => sum + w, 0);
+		const t = lately.reduce((sum, was, i) => sum + weights[i] * was.t, 0) / all;
+		const x = lately.reduce((sum, was, i) => sum + weights[i] * was.x, 0) / all;
+		let across = 0;
+		let over = 0;
+		lately.forEach((was, i) => {
+			across += weights[i] * (was.t - t) * (was.x - x);
+			over += weights[i] * (was.t - t) ** 2;
+		});
+		return over ? (across / over) * 1000 : 0;
+	}
+
+	function letGo(at = performance.now()) {
 		for (const press of [turning, panning]) {
 			if (press && canvas.hasPointerCapture(press.id)) canvas.releasePointerCapture(press.id);
 		}
-		const flicked = panning && performance.now() - panning.at < COAST_STALE_S * 1000 ? panning.v : 0;
+		const flicked = panning ? flung(at) : 0;
 		turning = panning = undefined;
-		if (Math.abs(flicked) > COAST_MIN) {
+		const fast = Math.abs(flicked);
+		// Only just a flick, it coasts only a little: there is no step between staying put and coasting.
+		const v = fast > COAST_MIN ? flicked * Math.min(1, (fast - COAST_MIN) / COAST_MIN) : 0;
+		if (Math.abs(v) > COAST_STOP) {
 			clearTimeout(idle);
-			coast = { v: flicked };
+			// Where it would come to rest by itself.
+			const free = pan + Math.sign(v) * (Math.abs(v) - COAST_STOP) * COAST_S;
+			const wall = v > 0 ? panMax : panMin;
+			const home = (x: number) => x >= HOME_SHARE * panMin && x <= HOME_SHARE * panMax;
+			// Flicked back toward where the view rests, it comes to rest there unless it would have
+			// stopped well short of it, or gone the length of the wall (see HOME_SHARE). Flicked
+			// further than the wall goes, it comes to rest at the end of it. Either way it slows all
+			// the way there, as it would have slowed to a stop anywhere else: it is not stopped dead.
+			// (Only if it is going fast enough to get there inside twice its usual slowing, though: a
+			// slow one that would have stopped just inside HOME_SHARE is left to stop there, and to
+			// drift home later, and not stretched into a crawl the whole way.)
+			const beyond = (free - wall) * v > 0;
+			const homing = Math.abs(pan) / (Math.abs(v) - COAST_STOP);
+			const back =
+				!home(pan) && pan * v < 0 && (home(free) || (free * v > 0 && !beyond)) && homing <= 2 * COAST_S;
+			const end = back ? 0 : beyond ? wall : undefined;
+			const takes = back ? homing : beyond ? Math.abs(wall - pan) / (Math.abs(v) - COAST_STOP) : COAST_S;
+			coast = { v, takes: Math.max(0.05, takes), end };
+			// Its first frame goes as far as it would have since the finger lifted, so that the view
+			// does not stand still for a frame between the finger and the coast. (Not from later than
+			// now, whatever the event's clock said.)
+			if (!last) last = Math.min(at, performance.now());
 			request();
 		} else if (!coast) rest();
 	}
@@ -1247,8 +1342,9 @@ async function createShelf() {
 		down = { x: event.clientX, y: event.clientY, id: event.pointerId };
 		// A finger on the window stops the view where it is, for as long as it stays there.
 		if (event.pointerType !== 'mouse') {
-			down.caught = !!coast;
+			down.caught = !!coast && Math.abs(coast.v) > CATCH_MIN;
 			drift = coast = undefined;
+			trail = [{ t: event.timeStamp, x: event.clientX }];
 		}
 		clearTimeout(idle);
 		const control = controlAt(under(event));
@@ -1264,10 +1360,12 @@ async function createShelf() {
 	}
 
 	function onPointerUp(event: PointerEvent) {
+		// Another finger that came and went while one was on the window is no part of what it does.
+		if (down && event.pointerId !== down.id) return;
 		const start = down;
 		const turned = turning?.turned || !!panning;
 		down = undefined;
-		letGo();
+		letGo(event.timeStamp);
 		if (lost || !start || turned || start.caught) return;
 		// A press that moved was not a tap.
 		const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y);
@@ -1313,21 +1411,27 @@ async function createShelf() {
 		}
 		if (event.pointerType !== 'mouse') {
 			if (down?.id !== event.pointerId) return;
+			// Every place the finger was since the last event, where the browser kept them: a quick
+			// flick may be most of the way through before it has gone far enough to slide the view.
+			const between = event.getCoalescedEvents?.() ?? [];
+			for (const was of between.length ? between : [event]) trail.push({ t: was.timeStamp, x: was.clientX });
+			while (trail.length > 1 && trail[0].t < event.timeStamp - COAST_TRAIL_S * 1000) trail.shift();
 			// With something held there is nothing to slide: a touch there puts it back.
 			if (!panning && !held && Math.abs(event.clientX - down.x) > PAN_SLOP) {
-				// From here, not from where the finger came down, so the view does not jump.
-				panning = { id: event.pointerId, x: event.clientX, from: pan, last: event.clientX, at: event.timeStamp, v: 0 };
+				// From PAN_SLOP out from where the finger came down: the view takes up at once what
+				// the finger has gone past that, and only the slop itself is lost.
+				panning = { id: event.pointerId, x: down.x + Math.sign(event.clientX - down.x) * PAN_SLOP, from: pan };
 				canvas.setPointerCapture(event.pointerId);
 			}
 			if (panning) {
-				const since = (event.timeStamp - panning.at) / 1000;
-				if (since > 0) {
-					// Mostly its speed since the last event, and some of what it was, to steady it.
-					panning.v = 0.7 * ((event.clientX - panning.last) / since) + 0.3 * panning.v;
-					panning.last = event.clientX;
-					panning.at = event.timeStamp;
+				const want = panning.from + event.clientX - panning.x;
+				pan = Math.min(panMax, Math.max(panMin, want));
+				// Pushed past the end of the wall, the view stays at it, and comes back off it the
+				// moment the finger turns back, not once the finger is back where the view stopped.
+				if (pan !== want) {
+					panning.from = pan;
+					panning.x = event.clientX;
 				}
-				pan = Math.min(panMax, Math.max(panMin, panning.from + event.clientX - panning.x));
 				follow();
 			}
 			return;
@@ -1337,8 +1441,11 @@ async function createShelf() {
 		// Whatever a tap would pick up, or do something else with, leans out under the pointer.
 		const over = held ? (item === held ? item : undefined) : item;
 		// The pointer is a hand over what a tap would do something with. With something held, a tap
-		// anywhere puts it back, so there the hand is kept for a link printed on it.
-		canvas.style.cursor = (held ? linkAt(hit) || pressAt(hit) : item || controlAt(hit)) ? 'pointer' : '';
+		// anywhere puts it back, so there the hand is kept for a link printed on it, and for a part
+		// that a press does something else with, unless the part says it is plain (userData.plain:
+		// a sheet of the pad, which is pressed to tear it off, but is a hand only over its links).
+		const pressed = pressAt(hit) && !hit?.object.userData.plain;
+		canvas.style.cursor = (held ? linkAt(hit) || pressed : item || controlAt(hit)) ? 'pointer' : '';
 		rattle(linkAt(hit) && hit!.object.userData.rattle ? hit!.object : undefined);
 		if (over !== hovered) {
 			hovered = over;
@@ -1371,9 +1478,10 @@ async function createShelf() {
 		request();
 	}
 
-	function onPointerLeave() {
+	function onPointerLeave(event: PointerEvent) {
+		if (down && event.pointerId !== down.id) return;
 		down = undefined;
-		letGo();
+		letGo(event.timeStamp);
 		rattle(undefined);
 		if (hovered) {
 			hovered = undefined;
@@ -1586,6 +1694,7 @@ async function createShelf() {
 			held = hovered = undefined;
 			clearTimeout(idle);
 			panning = drift = coast = undefined;
+			trail = [];
 			pan = 0;
 			for (const p of placed) p.t = p.nudge = 0;
 		}

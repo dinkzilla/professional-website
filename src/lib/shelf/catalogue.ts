@@ -77,6 +77,25 @@ export interface Manual {
 	pages: ManualPage[];
 }
 
+/**
+ * What the front sheet of a pad says about something that is on the web: one page of it, which
+ * sends its reader there.
+ */
+export interface Pad {
+	title: string;
+	tagline: string;
+	headline: string;
+	/** What the thing does: a word for each, and a line about it. */
+	points: Point[];
+	/** Something to know besides, in small print. */
+	note: string;
+	/** What is said over the site's address. */
+	call: string;
+	site: { name: string; href: string };
+	/** What is under the front sheet, for whoever cannot see the pad. */
+	under: string;
+}
+
 export interface Entry {
 	id: string;
 	label: string;
@@ -84,7 +103,7 @@ export interface Entry {
 	blurb: string;
 	/** What the panel has to read in place of that, for an object that is something to read. */
 	article?: Article;
-	manual?: Manual;
+	pad?: Pad;
 	inscription?: Inscription;
 }
 
@@ -169,199 +188,56 @@ export const catalogue: Entry[] = [
 		blurb: 'A character sheet for Mothership, in its box.'
 	},
 	{
-		// The booklet in the box: how mothersheet.com works, a page to each part of it. It is printed
-		// on the booklet's pages (see manual.ts), with the screenshots in the assets' manual folder.
+		// The pad in the box: blank character sheets to tear off, under a front sheet that says what
+		// mothersheet.com is. What that sheet says is here, and is printed on it (see objects/pad.ts).
 		id: 'manual',
-		label: 'manual',
-		blurb: 'In the box, on top.',
-		manual: {
+		label: 'pad',
+		blurb: 'In the box, on top: a pad of character sheets.',
+		pad: {
+			// The front sheet's own words are in objects/explainer/copy.json, and it is drawn by
+			// objects/explainer.ts. These are what is said in their place to whoever cannot see it:
+			// what it shows, with its four diagrams told by their numbers. They are not kept in step
+			// with copy.json by anything: change them with it.
 			title: 'Mothersheet',
-			kind: 'Player’s Manual',
 			tagline: 'A character sheet for the Mothership RPG.',
+			headline: 'Everything can be edited!',
+			points: [
+				{
+					label: 'Play mode',
+					text: 'Only edit what play impacts. Stress, Health, Conditions, Items, Notes. Saves automatically.'
+				},
+				{
+					label: 'Edit mode',
+					text: 'Edit everything else. Max Health, Wounds, Trinket, Trauma Response, Carrying Capacity, etc. Saves manually.'
+				},
+				{
+					label: 'Firing weapons',
+					text: 'Each fire spends a shot: 3 of 3, then 2 of 3, then 1 of 3.'
+				},
+				{
+					label: 'Reloading',
+					text: 'A gun at 0 of 3 shots, with 2 ammo. Reload fills it, to 3 of 3, and spends 1 ammo, leaving 1.'
+				},
+				{
+					label: 'Armor',
+					text: 'Armor rated 3 breaks to 0 on a hit. Broken, Repair brings it back to 3.'
+				},
+				{
+					label: 'Storage locker',
+					text: 'Broken armor goes back and forth between Equipment (limited slots) and the Locker (unlimited space), still broken in both.'
+				},
+				{ label: 'Conditions', text: 'Track treatment progession.' },
+				{ label: 'Skills', text: 'The full skill tree plus custom skill support.' },
+				{ label: 'Shore Leave', text: 'From the beta, because my table liked it.' },
+				{ label: 'Custom Items', text: 'Including consumables, guns, and armor.' },
+				{ label: 'Cloud saves', text: 'Access from anywhere with a Google sign-in.' }
+			],
+			// Not on the sheet, where the game's name is a link to the game's own site. That link is
+			// not offered where this is read out, so what the game is is said.
+			note: 'Mothership is a sci-fi horror tabletop RPG from Tuesday Knight Games.',
+			call: 'Roll a character at',
 			site: { name: 'mothersheet.com', href: 'https://mothersheet.com' },
-			pages: [
-				{
-					section: 'What it is',
-					headline: 'Your sheet, in a browser.',
-					blocks: [
-						{
-							kind: 'text',
-							lead: true,
-							// The link is to the game's own site, at its publisher's.
-							text: '[Mothership](https://www.mothershiprpg.com/) is a sci-fi horror tabletop RPG from Tuesday Knight Games. Mothersheet is a character sheet for it that lives at mothersheet.com.'
-						},
-						{
-							kind: 'text',
-							text: 'It rolls your character, tracks everything that changes at the table, and keeps it all between sessions. There is nothing to install, and signing in brings up your sheet on any computer.'
-						},
-						{ kind: 'figure', figure: { art: 1, caption: 'A finished sheet in play mode' } }
-					]
-				},
-				{
-					section: 'Getting started',
-					headline: 'Four steps to a character.',
-					blocks: [
-						{
-							kind: 'steps',
-							steps: [
-								{
-									label: 'Open the site',
-									text: 'Go to mothersheet.com in any browser.'
-								},
-								{
-									label: 'Sign in with Google',
-									text: 'Your sheet is tied to your Google sign-in, so there is no new account to create and no password to remember.'
-								},
-								{
-									label: 'Follow the wizard',
-									text: 'Choose your class, stat adjustments and skills. The wizard rolls every value and gives you a random loadout.'
-								},
-								{
-									label: 'Start playing',
-									text: 'The wizard ends on your finished sheet. Everything on it can still be changed, so no roll is final.'
-								}
-							]
-						},
-						{
-							kind: 'note',
-							note: {
-								label: 'What is stored',
-								text: 'Your Google ID and the character sheet that goes with it. Nothing else.'
-							}
-						}
-					]
-				},
-				{
-					section: 'Play and edit',
-					headline: 'Color means clickable.',
-					blocks: [
-						{
-							kind: 'text',
-							lead: true,
-							text: 'The sheet has two modes. In both, whatever is in color is what you can click.'
-						},
-						{
-							kind: 'text',
-							text: 'Play mode is for the table. The color is on what changes during a session: stress, health, conditions, ammo and notes.'
-						},
-						{
-							kind: 'text',
-							text: 'Edit mode is for the character itself. Click the blue pencil at the top left, and the color moves to everything else: name, class, stats, saves, skills and item slots.'
-						},
-						{
-							kind: 'pair',
-							figures: [
-								{ art: 1, crop: [0.004, 0, 0.329, 0.45], caption: 'Play mode' },
-								{ art: 2, crop: [0.004, 0, 0.329, 0.45], caption: 'Edit mode' }
-							]
-						},
-						{
-							kind: 'note',
-							note: {
-								label: 'Saving',
-								text: 'Play mode saves every change as you make it. Edit mode saves nothing until you click the save button, which also returns you to play mode.'
-							}
-						}
-					]
-				},
-				{
-					section: 'Equipment',
-					headline: 'Carry some. Store the rest.',
-					blocks: [
-						{
-							kind: 'text',
-							lead: true,
-							text: 'You start with one item slot for every five points of Strength, rounded up. Edit mode can raise or lower that, to a maximum of ten. Anything you are not carrying goes in your storage locker.'
-						},
-						{
-							kind: 'rows',
-							rows: [
-								{
-									label: 'Putting it down',
-									text: 'Remove an item and you are asked what to do with it: drop it for good, or store it in the locker.',
-									figure: { art: 3, caption: 'Removing an item' }
-								},
-								{
-									label: 'Picking it up',
-									text: 'Click an empty slot to fill it, with a new item or with one from storage.',
-									figure: { art: 4, caption: 'Filling a slot' }
-								},
-								{
-									label: 'The locker',
-									text: 'Choosing storage opens the locker. It has no limit, and it remembers the state, quantity and ammo of everything in it: here, one custom gun with no shots left.',
-									figure: { art: 5, caption: 'The storage locker' }
-								}
-							]
-						}
-					]
-				},
-				{
-					section: 'Items, armor and weapons',
-					headline: 'Make it. Break it. Reload it.',
-					blocks: [
-						{
-							kind: 'text',
-							lead: true,
-							text: 'Most standard gear is built in. For anything else, make a custom item: armor, a consumable or a weapon.'
-						},
-						{
-							kind: 'pair',
-							figures: [
-								{ art: 6, caption: 'Making custom armor' },
-								{ art: 7, crop: [0, 0.021, 1, 0.979], caption: 'Broken armor, awaiting repair' }
-							]
-						},
-						{
-							kind: 'columns',
-							columns: [
-								{
-									label: 'Armor',
-									text: 'When your armor takes a hit, click the armor shield to mark it broken. It stays broken until you repair it.'
-								},
-								{
-									label: 'Weapons',
-									text: 'Click the shot count or the lightning bolt to spend a shot. The up arrows reload the weapon from the ammo you are carrying.'
-								}
-							]
-						}
-					]
-				},
-				{
-					section: 'Everything else',
-					headline: 'The rest of the sheet.',
-					blocks: [
-						{
-							kind: 'list',
-							list: [
-								{
-									label: 'Skills',
-									text: 'The skill tree tracks which skills you qualify for. The standard skills are all included, and you can add your own.'
-								},
-								{
-									label: 'Conditions',
-									text: 'The standard conditions are built in. Add custom ones for anything else your Warden hands out.'
-								},
-								{
-									label: 'Shore leave',
-									text: 'Training and treatment work as they did in the original beta rules. If your table does not use them, ignore them.'
-								},
-								{
-									label: 'Death',
-									text: 'When your health reaches zero, you choose: revive the character, or roll a new one.'
-								},
-								{
-									label: 'Notes',
-									text: 'Room for anything the sheet does not track.'
-								}
-							]
-						},
-						{
-							kind: 'call',
-							over: 'Roll a character at'
-						}
-					]
-				}
-			]
+			under: 'Under this sheet is a tear-away pad of blank character sheets, on a cardboard back.'
 		}
 	},
 	...['one', 'two', 'three', 'four', 'five', 'six', 'seven'].map((n, i) => ({
@@ -382,3 +258,199 @@ export const catalogue: Entry[] = [
 		blurb: 'Plays the tape. The transport buttons work.'
 	}
 ];
+
+/**
+ * What the booklet says that was in the game's box before the pad was: how mothersheet.com works,
+ * a page to each part of it, printed with the screenshots in the assets' manual folder (see
+ * manual.ts). Nothing on the site uses it now: it is kept with the booklet (see
+ * objects/booklet.ts), in case that is wanted again.
+ */
+export const playersManual: Manual = {
+	title: 'Mothersheet',
+	kind: 'Player’s Manual',
+	tagline: 'A character sheet for the Mothership RPG.',
+	site: { name: 'mothersheet.com', href: 'https://mothersheet.com' },
+	pages: [
+		{
+			section: 'What it is',
+			headline: 'Your sheet, in a browser.',
+			blocks: [
+				{
+					kind: 'text',
+					lead: true,
+					// The link is to the game's own site, at its publisher's.
+					text: '[Mothership](https://www.mothershiprpg.com/) is a sci-fi horror tabletop RPG from Tuesday Knight Games. Mothersheet is a character sheet for it that lives at mothersheet.com.'
+				},
+				{
+					kind: 'text',
+					text: 'It rolls your character, tracks everything that changes at the table, and keeps it all between sessions. There is nothing to install, and signing in brings up your sheet on any computer.'
+				},
+				{ kind: 'figure', figure: { art: 1, caption: 'A finished sheet in play mode' } }
+			]
+		},
+		{
+			section: 'Getting started',
+			headline: 'Four steps to a character.',
+			blocks: [
+				{
+					kind: 'steps',
+					steps: [
+						{
+							label: 'Open the site',
+							text: 'Go to mothersheet.com in any browser.'
+						},
+						{
+							label: 'Sign in with Google',
+							text: 'Your sheet is tied to your Google sign-in, so there is no new account to create and no password to remember.'
+						},
+						{
+							label: 'Follow the wizard',
+							text: 'Choose your class, stat adjustments and skills. The wizard rolls every value and gives you a random loadout.'
+						},
+						{
+							label: 'Start playing',
+							text: 'The wizard ends on your finished sheet. Everything on it can still be changed, so no roll is final.'
+						}
+					]
+				},
+				{
+					kind: 'note',
+					note: {
+						label: 'What is stored',
+						text: 'Your Google ID and the character sheet that goes with it. Nothing else.'
+					}
+				}
+			]
+		},
+		{
+			section: 'Play and edit',
+			headline: 'Color means clickable.',
+			blocks: [
+				{
+					kind: 'text',
+					lead: true,
+					text: 'The sheet has two modes. In both, whatever is in color is what you can click.'
+				},
+				{
+					kind: 'text',
+					text: 'Play mode is for the table. The color is on what changes during a session: stress, health, conditions, ammo and notes.'
+				},
+				{
+					kind: 'text',
+					text: 'Edit mode is for the character itself. Click the blue pencil at the top left, and the color moves to everything else: name, class, stats, saves, skills and item slots.'
+				},
+				{
+					kind: 'pair',
+					figures: [
+						{ art: 1, crop: [0.004, 0, 0.329, 0.45], caption: 'Play mode' },
+						{ art: 2, crop: [0.004, 0, 0.329, 0.45], caption: 'Edit mode' }
+					]
+				},
+				{
+					kind: 'note',
+					note: {
+						label: 'Saving',
+						text: 'Play mode saves every change as you make it. Edit mode saves nothing until you click the save button, which also returns you to play mode.'
+					}
+				}
+			]
+		},
+		{
+			section: 'Equipment',
+			headline: 'Carry some. Store the rest.',
+			blocks: [
+				{
+					kind: 'text',
+					lead: true,
+					text: 'You start with one item slot for every five points of Strength, rounded up. Edit mode can raise or lower that, to a maximum of ten. Anything you are not carrying goes in your storage locker.'
+				},
+				{
+					kind: 'rows',
+					rows: [
+						{
+							label: 'Putting it down',
+							text: 'Remove an item and you are asked what to do with it: drop it for good, or store it in the locker.',
+							figure: { art: 3, caption: 'Removing an item' }
+						},
+						{
+							label: 'Picking it up',
+							text: 'Click an empty slot to fill it, with a new item or with one from storage.',
+							figure: { art: 4, caption: 'Filling a slot' }
+						},
+						{
+							label: 'The locker',
+							text: 'Choosing storage opens the locker. It has no limit, and it remembers the state, quantity and ammo of everything in it: here, one custom gun with no shots left.',
+							figure: { art: 5, caption: 'The storage locker' }
+						}
+					]
+				}
+			]
+		},
+		{
+			section: 'Items, armor and weapons',
+			headline: 'Make it. Break it. Reload it.',
+			blocks: [
+				{
+					kind: 'text',
+					lead: true,
+					text: 'Most standard gear is built in. For anything else, make a custom item: armor, a consumable or a weapon.'
+				},
+				{
+					kind: 'pair',
+					figures: [
+						{ art: 6, caption: 'Making custom armor' },
+						{ art: 7, crop: [0, 0.021, 1, 0.979], caption: 'Broken armor, awaiting repair' }
+					]
+				},
+				{
+					kind: 'columns',
+					columns: [
+						{
+							label: 'Armor',
+							text: 'When your armor takes a hit, click the armor shield to mark it broken. It stays broken until you repair it.'
+						},
+						{
+							label: 'Weapons',
+							text: 'Click the shot count or the lightning bolt to spend a shot. The up arrows reload the weapon from the ammo you are carrying.'
+						}
+					]
+				}
+			]
+		},
+		{
+			section: 'Everything else',
+			headline: 'The rest of the sheet.',
+			blocks: [
+				{
+					kind: 'list',
+					list: [
+						{
+							label: 'Skills',
+							text: 'The skill tree tracks which skills you qualify for. The standard skills are all included, and you can add your own.'
+						},
+						{
+							label: 'Conditions',
+							text: 'The standard conditions are built in. Add custom ones for anything else your Warden hands out.'
+						},
+						{
+							label: 'Shore leave',
+							text: 'Training and treatment work as they did in the original beta rules. If your table does not use them, ignore them.'
+						},
+						{
+							label: 'Death',
+							text: 'When your health reaches zero, you choose: revive the character, or roll a new one.'
+						},
+						{
+							label: 'Notes',
+							text: 'Room for anything the sheet does not track.'
+						}
+					]
+				},
+				{
+					kind: 'call',
+					over: 'Roll a character at'
+				}
+			]
+		}
+	]
+};
