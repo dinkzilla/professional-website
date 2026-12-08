@@ -3,6 +3,7 @@
 // a transition that lands there waits for it, instead of arriving at a black page. This module is
 // small and loads none of that itself, so any page can import it.
 
+import { reset, step, stopped } from './progress.ts';
 import type { Shelf } from './scene.ts';
 
 let preparing: Promise<Shelf> | undefined;
@@ -13,10 +14,15 @@ let preparing: Promise<Shelf> | undefined;
  * say); a later call then tries again.
  */
 export function prepareShelf(): Promise<Shelf> {
-	preparing ??= import('./scene.ts')
+	if (preparing) return preparing;
+	// What the work has got to is kept for the personal page to show (see progress.ts).
+	reset();
+	step("import('./scene.ts')");
+	preparing = import('./scene.ts')
 		.then((scene) => scene.prepare())
 		.catch((error) => {
 			preparing = undefined;
+			stopped();
 			throw error;
 		});
 	return preparing;

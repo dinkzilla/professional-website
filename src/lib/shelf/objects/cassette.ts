@@ -267,4 +267,4 @@ function cassettePlayer() {
 	return g;
 }
 
-export const cassettePlacement: Placement = { id: 'cassette', shelf: 3, x: 0, flush: PANEL_HEIGHT, fixed: true, build: cassettePlayer };
+export const cassettePlacement: Placement = { id: 'cassette-deck', shelf: 3, x: 0, flush: PANEL_HEIGHT, fixed: true, build: cassettePlayer };

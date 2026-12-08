@@ -54,6 +54,7 @@ import {
 } from 'three';
 import { buildRoom, CORNER, SHADOWS } from './room.ts';
 import { breath, deepBreath } from './pace.ts';
+import { finished, made, step } from './progress.ts';
 import { rackWiring } from './wiring.ts';
 import { smooth } from './parts.ts';
 import {
@@ -220,9 +221,31 @@ export interface Host {
 
 export type Shelf = Awaited<ReturnType<typeof createShelf>>;
 
+/**
+ * The room as lines, for the drawing of it that the page shows while it is built (see `outline`,
+ * and src/routes/personal/+page.svelte): a box for each thing in it.
+ */
+export interface Outline {
+	/** The window it was drawn for, in CSS px: where the lines are is in the same. */
+	width: number;
+	height: number;
+	shapes: {
+		/** What it is of: an object's id, or a part of the room or the rack. */
+		id: string;
+		/** What has to be built for it to be there (see `made` in progress.ts). */
+		on: string;
+		/** Its lines, as an SVG path. */
+		d: string;
+		/** Its top left corner, where its name goes. */
+		x: number;
+		y: number;
+	}[];
+}
+
 interface Placed {
 	item: Item;
 	group: Group;
+	box: Box3; // its bounding box, in its own coordinates
 	centre: Vector3; // of its bounding box, in its own coordinates
 	height: number; // how far its top is above the shelf it stands on
 	sunk: number; // how far its origin is above the shelf, its lowest point resting on it
@@ -246,9 +269,12 @@ const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 
 
 /** Build the scene and draw it once, off the page, so that it can be shown without delay. */
 export async function prepare(): Promise<Shelf> {
+	// Each piece of the work is reported as it begins (see progress.ts), for the page that shows it.
+	step('loadPrinting(), loadModels()');
 	await Promise.all([loadPrinting(), loadModels()]);
 	const shelf = await createShelf();
 	await shelf.warm();
+	finished();
 	return shelf;
 }
 
@@ -365,6 +391,7 @@ async function createShelf() {
 	let shelves = FIT_SHELVES;
 
 	const placed: Placed[] = [];
+	step('item.build()', items.length);
 	for (const item of items) {
 		await breath();
 		const group = item.build();
@@ -381,6 +408,7 @@ async function createShelf() {
 		placed.push({
 			item,
 			group,
+			box: bounds,
 			centre: bounds.getCenter(new Vector3()),
 			height: standing.max.y - standing.min.y + (item.up ?? 0),
 			sunk: item.flush ? 0 : (item.up ?? 0) - standing.min.y,
@@ -395,6 +423,7 @@ async function createShelf() {
 			tip: 0,
 			works: group.userData.works
 		});
+		made(item.id);
 	}
 	const working = placed.flatMap((p) => p.works ?? []);
 	// What is kept in or on another object, with the object that carries it.
@@ -435,10 +464,12 @@ async function createShelf() {
 	const shelfY = (index: number) => -drop(index + 1);
 
 	// The walls, the floor the legs stand on, and what is outside (see room.ts).
+	step('buildRoom()');
 	await deepBreath();
 	const room = await buildRoom(unitHeight(FIT_SHELVES));
 	await deepBreath();
 	scene.add(room.group);
+	made('room');
 	working.push(...room.works);
 
 	// The lights that cast shadows. Drawing a light's shadows is drawing the whole room over again
@@ -637,7 +668,6 @@ async function createShelf() {
 	let top = 0; // px from the top of the window to the top of the unit
 	let mode: LayoutMode = 'tall';
 	let held: Placed | undefined;
-	let dark = false; // the screens are off (see `screens`)
 	let pan = 0; // px: how far the view has been slid to the right of where it rests
 	let panMin = 0; // as far as it slides either way
 	let panMax = 0;
@@ -1049,7 +1079,7 @@ async function createShelf() {
 		wash.intensity = 8 * (1 - DIM * lift);
 		heldLight.intensity = HELD_LIGHT.bright * lift;
 		room.dim(DIM * lift);
-		for (const works of working) works.dim(dark && works.screen ? 1 : DIM * lift);
+		for (const works of working) works.dim(DIM * lift);
 
 		// A light's shadows are drawn again if anything may have moved, and otherwise only if the air
 		// is moving something that it shines on. (Where it shines is known once its shadows have been
@@ -1359,9 +1389,11 @@ async function createShelf() {
 	canvas.addEventListener('pointermove', onPointerMove);
 	canvas.addEventListener('pointerleave', onPointerLeave);
 
+	step('buildUnit()');
 	await deepBreath();
 	await buildUnit();
 	await deepBreath();
+	made('rack');
 
 	return {
 		/** Bring an object forward (by id), or put whatever is held back (null). */
@@ -1373,13 +1405,82 @@ async function createShelf() {
 			request();
 		},
 		/**
-		 * Draw the room with its screens (the tv, and the displays in the rack) on, as they are, or
-		 * off. Off is for the picture of the room that the page shows while the scene loads (see
-		 * scripts/make-still.js): what is on them is never the same twice.
+		 * The room as it is in the window now, as lines: a box round each thing in it, the rack and
+		 * its shelves, and the corners of the room. It is to be asked for once the room has been
+		 * drawn, which is what stands everything where it goes.
 		 */
-		screens(on: boolean) {
-			dark = !on;
-			request();
+		outline(): Outline {
+			const NEAR = -0.2; // in front of the camera by this much, or it is not drawn
+			const at = new Vector3();
+			const flat = (point: Vector3): [number, number] => {
+				at.copy(point).applyMatrix4(camera.projectionMatrix);
+				return [Math.round(((at.x + 1) / 2) * width), Math.round(((1 - at.y) / 2) * height)];
+			};
+			/** A line between two points of the world: as much of it as is in front of the camera. */
+			const line = (from: Vector3, to: Vector3) => {
+				const a = from.clone().applyMatrix4(camera.matrixWorldInverse);
+				const b = to.clone().applyMatrix4(camera.matrixWorldInverse);
+				if (a.z > NEAR && b.z > NEAR) return [];
+				if (a.z > NEAR) a.lerp(b, (a.z - NEAR) / (a.z - b.z));
+				else if (b.z > NEAR) b.lerp(a, (b.z - NEAR) / (b.z - a.z));
+				return [[flat(a), flat(b)]];
+			};
+			const shape = (id: string, on: string, lines: [number, number][][]) => {
+				const ends = lines.flat();
+				return {
+					id,
+					on,
+					d: lines.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join(''),
+					x: Math.min(...ends.map((end) => end[0])),
+					y: Math.min(...ends.map((end) => end[1]))
+				};
+			};
+			/** The edges of a box that has been moved and turned by `by`. What is flat is one sheet. */
+			const edges = (box: Box3, by: Matrix4) => {
+				const size = box.getSize(new Vector3()).toArray();
+				const thin = size.findIndex((side) => side < 0.02);
+				const corner = (n: number) =>
+					new Vector3(
+						n & 1 ? box.max.x : box.min.x,
+						n & 2 ? box.max.y : box.min.y,
+						n & 4 ? box.max.z : box.min.z
+					).applyMatrix4(by);
+				const lines: [number, number][][] = [];
+				for (let n = 0; n < 8; n++) {
+					for (const axis of [0, 1, 2]) {
+						// Each edge once, from its lower end; of a sheet, only the edges of one face.
+						if (n & (1 << axis) || axis === thin || (thin >= 0 && n & (1 << thin))) continue;
+						lines.push(...line(corner(n), corner(n | (1 << axis))));
+					}
+				}
+				return lines;
+			};
+			const shapes: Outline['shapes'] = [];
+			scene.updateMatrixWorld();
+			for (const p of placed) {
+				// Not what is kept inside something else, which has a box of its own.
+				if (!p.group.visible || p.item.rides) continue;
+				shapes.push(shape(p.item.id, p.item.id, edges(p.box, p.group.matrixWorld)));
+			}
+			// The rack, from the floor to its top, and each of its shelves.
+			const half = FULL_WIDTH / 2;
+			const rack = edges(new Box3(new Vector3(-half, -unitHeight(), 0), new Vector3(half, shelfY(0), DEPTH)), unit.matrixWorld);
+			for (let i = 1; i < shelves; i++) {
+				const y = shelfY(i);
+				rack.push(...edges(new Box3(new Vector3(-half, y, 0), new Vector3(half, y, DEPTH)), unit.matrixWorld));
+			}
+			shapes.push(shape('rack', 'rack', rack));
+			// The room: where its walls and floor meet, the openings in them, and what stands in it.
+			const within = room.group.matrixWorld;
+			const walls = room.sketch.lines.flatMap(([a, b]) =>
+				line(new Vector3(...a).applyMatrix4(within), new Vector3(...b).applyMatrix4(within))
+			);
+			shapes.push({ ...shape('room', 'room', walls), x: -1, y: -1 });
+			const still = new Matrix4();
+			for (const part of room.sketch.parts) {
+				shapes.push(shape(part.id, 'room', edges(new Box3().setFromObject(part.object), still)));
+			}
+			return { width, height, shapes: shapes.filter((one) => one.d) };
 		},
 		async setShelves(count: number) {
 			shelves = count;
@@ -1411,6 +1512,7 @@ async function createShelf() {
 			renderer.setRenderTarget(surroundings);
 			emptied(() => renderer.compile(scene, camera));
 			renderer.setRenderTarget(null);
+			step('renderer.compileAsync()');
 			await renderer.compileAsync(scene, camera);
 			// The pictures things are printed and painted with are handed to the graphics card one
 			// at a time, with a breath between. Left to the first draw, they would all go in that
@@ -1430,12 +1532,15 @@ async function createShelf() {
 					}
 				}
 			});
+			step('renderer.initTexture()', pictures.size);
 			for (const picture of pictures) {
 				await deepBreath();
 				if (lost) break;
 				renderer.initTexture(picture);
+				made();
 			}
 			// A full draw, which is what stands the objects on their shelves.
+			step('renderer.render()');
 			await deepBreath();
 			draw(performance.now());
 			await deepBreath();

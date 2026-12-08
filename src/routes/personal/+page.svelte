@@ -2,43 +2,84 @@
 	import { goto, pushState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { catalogue } from '#lib/shelf/catalogue.ts';
+	import { unpaused } from '#lib/shelf/pace.ts';
+	import { replay, watch, type Progress } from '#lib/shelf/progress.ts';
 	import { prepareShelf } from '#lib/shelf/ready.ts';
-	import type { Shelf } from '#lib/shelf/scene.ts';
+	import type { Outline, Shelf } from '#lib/shelf/scene.ts';
 	import { canonical, href } from '#lib/sides.ts';
 	import { site } from '#lib/site.ts';
-	// Pictures of the room, small and blurred (see scripts/make-still.js), as data: they are in
-	// the page itself, so they show as soon as it does.
-	import tallFar from '#lib/assets/still/tall-far.webp?inline';
-	import tall from '#lib/assets/still/tall.webp?inline';
-	import wideFar from '#lib/assets/still/wide-far.webp?inline';
-	import wide from '#lib/assets/still/wide.webp?inline';
+	// The room as lines, in a wide window and in a tall one (see scripts/make-still.js). They are
+	// in the page itself, so they show as soon as it does.
+	import plans from '#lib/assets/still/outline.json';
 
 	// The personal side is a shelving unit of objects, one per project, each of which comes forward
 	// when picked (see #lib/shelf/scene.ts). For now the objects are grey-box stand-ins. The scene
 	// is not part of this page: it is built separately, often before the page is visited (see
 	// #lib/shelf/ready.ts), and put here when the page mounts.
 	//
-	// Until it is here, the page shows a picture of the room, too blurred to make anything out, and
-	// going in and out of focus as a camera does that is hunting for it; the scene then fades in
-	// over that, as the focus found. The picture is not the scene as this window frames it (it
-	// was taken in a window of another size: see scripts/make-still.js), which is why it is
-	// blurred. It is in the prerendered page, so it is what a visit straight to this address
-	// starts with, and what the curtain falls from in front of when the scene is not ready (see
+	// Until it is here, the page shows the scene being built, as the code it is: a drawing of the
+	// room in lines, with a box for each thing in it, and over that a log of the steps the building
+	// takes, each timed (see #lib/shelf/progress.ts). The boxes are dashed until what they stand
+	// for is built. The drawing is not the scene as this window frames it (it was made in a window
+	// of another size: see scripts/make-still.js), so once the scene is here it is drawn again as
+	// this window has it; the scene then comes up inside its boxes, and they go last. When the
+	// scene was built before the page was visited (the usual way in from the work side), the
+	// building is gone through again, quickly, so that every visit starts the same way. The drawing
+	// is in the prerendered page, so it is what a visit straight to this address starts with, and
+	// what the curtain falls from in front of when the scene is not ready (see
 	// #lib/PersonalLink.svelte). If the scene cannot be had at all, it stays, with the ways on.
 
 	let stage: HTMLElement;
 	let probe: HTMLElement;
 	let shelf: Shelf | undefined = $state();
 
-	const FADE_MS = 450; // how long the scene takes to come up through the picture
+	const FADE_MS = 300; // how long the scene takes to come up inside the drawing
+	const LINES_MS = 1000; // and how long the drawing's lines take to go, over the scene, after that
+	const REPLAY_MS = 400; // how long the building takes to go through again, when it is over
 	const ROLLER_WARM_MS = 2500; // how long after the scene is up the roller is made ready
-	let wall: 'up' | 'fading' | 'gone' = $state('up');
+	// 'over' is the drawing left over the scene, to be looked at (see ?wall=lines, below).
+	let wall: 'up' | 'fading' | 'over' | 'gone' = $state('up');
 	let failed = $state(false);
 	// The scene was here and can no longer be drawn (see Host.onLost in scene.ts): there is no
 	// getting it back short of loading the page again.
 	let lost = false;
 	// Counts the tries at getting the scene: a change sets the effect below going again.
 	let attempt = $state(0);
+
+	// What the building has got to: the log's lines, and which boxes are no longer dashed.
+	// (Or what it had got to, while it is gone through again.)
+	let live: Progress = $state({ steps: [], built: [], failed: false });
+	let again: Progress | undefined = $state();
+	const progress = $derived(again ?? live);
+	$effect(() => watch((now) => (live = now)));
+	// On the dev server, ?wall=built shows the drawing as it is with everything built.
+	let allBuilt = $state(false);
+	// The drawing as this window frames the room, once there is a scene to ask.
+	let exact: Outline | undefined = $state();
+	const drawings = $derived(
+		exact ? [{ fit: 'exact', ...exact }] : [{ fit: 'wide', ...plans.wide }, { fit: 'tall', ...plans.tall }]
+	);
+	// Before anything has been reported (in the prerendered page, that is), the first step is
+	// under way: the page's own code is still to come.
+	const steps = $derived(progress.steps.length ? progress.steps : [{ call: "import('./scene.ts')" }]);
+
+	/**
+	 * The names that go on a drawing's boxes. The room's own lines have none, and things that come
+	 * in numbers (flier-1, flier-2) have one between them, on the first, which says how many.
+	 */
+	function names(shapes: Outline['shapes']) {
+		const kind = (id: string) => id.replace(/-\d+$/, '');
+		const named = new Set<string>();
+		return shapes.flatMap((shape) => {
+			const name = kind(shape.id);
+			if (shape.id === 'room' || named.has(name)) return [];
+			named.add(name);
+			const count = shapes.filter((other) => kind(other.id) === name).length;
+			return [{ ...shape, name: name === shape.id ? name : `${name}[${count}]` }];
+		});
+	}
+
+	const took = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(2)} s`);
 
 	// Which object is picked up lives in the history entry, so Back puts it down.
 	const picked = $derived(catalogue.find((entry) => entry.id === page.state.picked));
@@ -52,32 +93,35 @@
 
 	$effect(() => {
 		attempt;
-		// On the dev server, ?wall in the address keeps the picture up, to be looked at, and
-		// ?wall=fail shows it as it is when there is no scene.
+		// On the dev server, ?wall in the address keeps the drawing up, to be looked at; ?wall=built
+		// shows it with everything built, and ?wall=fail as it is when there is no scene.
+		// ?wall=lines has the scene come, and leaves the drawing's lines over it.
 		const keep = import.meta.env.DEV ? new URLSearchParams(location.search).get('wall') : null;
-		if (keep !== null) {
+		if (keep !== null && keep !== 'lines') {
 			failed = keep === 'fail';
+			allBuilt = keep === 'built';
 			return;
 		}
 		let gone = false;
 		let fade: ReturnType<typeof setTimeout> | undefined;
 		let warming: ReturnType<typeof setTimeout> | undefined;
-		// Whether the picture has been seen. It has not when the scene was ready before the page was
-		// (the usual way in from the work side), and then there is nothing to fade from.
+		let stop: (() => void) | undefined;
+		// Whether the drawing has been seen. It has not when the scene was ready before the page was
+		// (the usual way in from the work side), and then the building is gone through again first.
 		let seen = false;
 		const look = requestAnimationFrame(() => requestAnimationFrame(() => (seen = true)));
+		/** The scene comes up inside the drawing, as this window has the room, and the drawing goes. */
+		const reveal = (prepared: Shelf) => {
+			if (gone || lost) return;
+			again = undefined;
+			exact = prepared.outline();
+			wall = 'fading';
+			fade = setTimeout(() => (wall = 'gone'), FADE_MS + LINES_MS);
+		};
 		prepareShelf()
 			.then((prepared) => {
 				if (gone) return;
-				// On the dev server, ?still in the address has the room drawn with its screens off, for
-				// the pictures of it that are shown while it loads (see scripts/make-still.js).
-				if (import.meta.env.DEV && new URLSearchParams(location.search).has('still')) prepared.screens(false);
-				if (seen) {
-					wall = 'fading';
-					fade = setTimeout(() => (wall = 'gone'), FADE_MS);
-				} else {
-					wall = 'gone';
-				}
+				const late = !seen;
 				prepared.attach(stage, {
 					fitHeight: () => probe.clientHeight,
 					onLayout: () => {},
@@ -87,11 +131,34 @@
 						clearTimeout(fade);
 						clearTimeout(warming);
 						lost = true;
+						stop?.();
+						again = exact = undefined;
 						wall = 'up';
 						failed = true;
 					}
 				});
 				shelf = prepared;
+				if (keep === 'lines') {
+					wall = 'over';
+					if (!lost) exact = prepared.outline();
+				} else if (!late) {
+					reveal(prepared);
+				} else if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+					// Nothing is gone through where motion is not wanted: the scene is just there.
+					if (!lost) wall = 'gone';
+				} else if (!lost) {
+					// Gone through again from the start, once the curtain that may be falling in front
+					// of this page has gone (the building is made to wait for that too: see pace.ts).
+					again = { steps: [], built: [], failed: false };
+					unpaused().then(() => {
+						if (!gone && !lost) stop = replay((now) => (again = now), REPLAY_MS, () => reveal(prepared));
+					});
+				}
+				// On the dev server, ?still in the address has the page hand the drawing over, to be
+				// kept for the next visit to start with (see scripts/make-still.js).
+				if (import.meta.env.DEV && new URLSearchParams(location.search).has('still')) {
+					(window as { outline?: () => Outline }).outline = () => prepared.outline();
+				}
 				// On the dev server, ?pick=ID in the address picks that object up, for pictures of it held.
 				const pick = import.meta.env.DEV && new URLSearchParams(location.search).get('pick');
 				if (pick) pushState('', { picked: pick });
@@ -115,7 +182,9 @@
 			cancelAnimationFrame(look);
 			clearTimeout(fade);
 			clearTimeout(warming);
+			stop?.();
 			wall = 'up';
+			again = exact = undefined;
 			shelf?.detach();
 			shelf = undefined;
 		};
@@ -186,13 +255,44 @@
 <div class="stage" bind:this={stage}></div>
 
 {#if wall !== 'gone'}
-	<div class="wall" class:fading={wall === 'fading'} class:failed style:--fade="{FADE_MS}ms">
-		<div class="blur" aria-hidden="true">
-			<img class="wide" src={wideFar} alt="" />
-			<img class="wide near" src={wide} alt="" />
-			<img class="tall" src={tallFar} alt="" />
-			<img class="tall near" src={tall} alt="" />
-		</div>
+	<div
+		class="wall"
+		class:fading={wall === 'fading'}
+		class:over={wall === 'over'}
+		class:failed
+		style:--fade="{FADE_MS}ms"
+		style:--lines="{LINES_MS}ms"
+	>
+		<div class="black"></div>
+		{#each drawings as drawing (drawing.fit)}
+			<div class="plan {drawing.fit}" aria-hidden="true" style:--ratio={drawing.width / drawing.height}>
+				<svg viewBox="0 0 {drawing.width} {drawing.height}" preserveAspectRatio="none">
+					{#each drawing.shapes as shape (shape.id)}
+						<path d={shape.d} class:room={shape.on === 'room'} class:rack={shape.on === 'rack'} class:built={allBuilt || wall !== 'up' || progress.built.includes(shape.on)} />
+					{/each}
+				</svg>
+				{#each names(drawing.shapes) as shape (shape.id)}
+					<span
+						class="name"
+						class:room={shape.on === 'room'}
+						class:rack={shape.on === 'rack'}
+						class:built={allBuilt || wall !== 'up' || progress.built.includes(shape.on)}
+						style:left="max(0.25rem, {(100 * shape.x) / drawing.width}%)"
+						style:top="{(100 * shape.y) / drawing.height}%">{shape.name}</span
+					>
+				{/each}
+			</div>
+		{/each}
+		<ol class="log" aria-hidden="true">
+			<li class="remark">// building the room</li>
+			{#each steps as step}
+				<li class:going={step.took === undefined && !progress.failed && !failed}>
+					<span>{step.call}{step.of ? ` ${step.done}/${step.of}` : ''}</span>
+					<span class="took">{step.took === undefined ? '' : took(step.took)}</span>
+				</li>
+			{/each}
+			{#if failed}<li class="remark stopped">// stopped: no scene</li>{/if}
+		</ol>
 		{#if failed}
 			<div class="notice" role="alert">
 				<p>
@@ -311,7 +411,7 @@
 		height: 100lvh;
 	}
 
-	/* What is shown before the scene: over the canvas, which is drawn under it as it fades. */
+	/* What is shown before the scene: over the canvas, which is drawn under it as it goes. */
 	.wall {
 		position: fixed;
 		z-index: 1;
@@ -320,96 +420,224 @@
 		width: 100%;
 		height: 100lvh;
 		overflow: hidden;
-		pointer-events: none;
-		background: #000;
+		/* Neon, on the dark of a night sky over a city: the things in the room are cyan, the rack
+		   is pink and the room itself violet. */
+		--night: #05021a;
+		--cyan: #05d9e8;
+		--pink: #ff2a6d;
+		--violet: #a45cff;
+		color: #d6f6ff;
+		font: 0.6875rem/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+	}
+
+	/* Behind the drawing, and the first of it to go: the scene comes up inside its own boxes. Only
+	   opacity changes, here and in the rest, which a browser can keep moving whatever else it is
+	   doing. */
+	.black {
+		position: absolute;
+		inset: 0;
+		background: var(--night);
 		transition: opacity var(--fade) ease-out;
-		&.fading {
+	}
+
+	/* Nothing under it is to be had until it is going: the scene may be there already. */
+	.fading,
+	.over {
+		pointer-events: none;
+	}
+
+	.fading .black,
+	.fading .log,
+	.fading .name,
+	.over .black,
+	.over .log {
+		opacity: 0;
+	}
+
+	/* The room is as large in a drawing as it is in the scene, near enough, which sizes it by the
+	   window's height where the window is wide and by its width where it is tall (see
+	   scripts/make-still.js): so is the drawing, and what does not fit runs off the edges. */
+	.plan {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		aspect-ratio: var(--ratio);
+		translate: -50% -50%;
+	}
+
+	/* The lines go once the scene is up inside them. An animation, not a transition: the drawing
+	   that goes is one put there as the going starts (the room as this window has it), and what
+	   has only just been put on a page has nothing to make a transition from. */
+	.fading .plan {
+		animation: go var(--lines) linear var(--fade) both;
+	}
+
+	@keyframes go {
+		to {
 			opacity: 0;
 		}
 	}
 
-	/* The picture, twice: far out of focus, and over that nearer to it, which comes and goes. Only
-	   opacity and size change, which a browser can keep moving while the scene is being built. */
-	.blur {
-		position: absolute;
-		inset: 0;
-		animation: breathe 5.2s ease-in-out infinite alternate;
-	}
-
-	/* The room is as large in the picture as it is in the scene, near enough, which sizes it by
-	   the window's height where the window is wide and by its width where it is tall (see
-	   scripts/make-still.js): so is the picture, and what does not fit runs off the edges. */
-	.blur img {
-		position: absolute;
-		top: 0;
-		max-width: none;
-		object-fit: cover;
-	}
-
 	/* In a wide window the scene has the rack 0.12 of the window's width left of centre
-	   (OFF_CENTRE in scene.ts), and so it is in the picture, of a window 2.6 times as wide as high:
-	   the picture is slid to bring the two together. */
-	.blur .wide {
-		left: calc(50% + max(0px, 0.12 * (260lvh - 100vw)));
-		height: 100%;
-		min-width: 100%;
-		translate: -50% 0;
+	   (OFF_CENTRE in scene.ts), and so it is in the drawing, of a window much wider than any is
+	   likely to be: the drawing is slid to bring the two together. */
+	.wide {
+		left: calc(50% + max(0px, 0.12 * (var(--ratio) * 100lvh - 100vw)));
+		height: max(100%, 100vw / var(--ratio));
 	}
 
-	/* In a tall one the rack is in the middle of the window's height, as it is in the picture. */
-	.blur .tall {
-		top: 50%;
-		left: 0;
-		width: 100%;
-		min-height: 100%;
-		translate: 0 -50%;
+	/* In a tall one the rack is in the middle of the window's height, as it is in the drawing. */
+	.tall {
 		display: none;
+		width: max(100%, 100lvh * var(--ratio));
 	}
 
 	@media (orientation: portrait) {
-		.blur .wide {
+		.wide {
 			display: none;
 		}
 
-		.blur .tall {
+		.tall {
 			display: block;
 		}
 	}
 
-	.blur .near {
-		opacity: 0.4;
-		animation: hunt 2.6s ease-in-out infinite alternate;
+	/* The drawing of the room as this window has it: it is the window's size. */
+	.exact {
+		inset: 0;
+		aspect-ratio: auto;
+		translate: none;
 	}
 
-	@keyframes hunt {
-		from {
+	.plan svg {
+		display: block;
+		width: 100%;
+		height: 100%;
+		overflow: visible;
+	}
+
+	/* Dashed and faint until what it is of has been built, and lit like a tube once it is: the
+	   glow is what shows the lines over the scene, where the wall behind them is pale. */
+	.plan svg {
+		filter: drop-shadow(0 0 3px var(--cyan)) drop-shadow(0 0 1px rgb(5 2 26 / 0.9));
+	}
+
+	.plan path {
+		fill: none;
+		stroke: var(--cyan);
+		stroke-width: 1.25px;
+
+		&.rack {
+			stroke: var(--pink);
+		}
+
+		&.room {
+			stroke: var(--violet);
+		}
+
+		stroke-dasharray: 2 4;
+		vector-effect: non-scaling-stroke;
+		opacity: 0.4;
+
+		&.built {
+			stroke-dasharray: none;
+			opacity: 0.9;
+		}
+	}
+
+	.name {
+		position: absolute;
+		translate: 0 -100%;
+		padding: 0 0.25em;
+		color: var(--pink);
+		text-shadow: 0 0 6px var(--pink);
+		white-space: nowrap;
+
+		&.rack {
+			color: var(--cyan);
+			text-shadow: 0 0 6px var(--cyan);
+		}
+
+		&.room {
+			color: var(--violet);
+			text-shadow: 0 0 6px var(--violet);
+		}
+
+		opacity: 0.4;
+		transition: opacity 150ms;
+
+		&.built {
+			opacity: 1;
+		}
+	}
+
+	/* The log: a line to a step, with how long it took once it is over. It is in the bottom corner
+	   of a wide window, where there is only floor behind it, and at the top of a tall one, whose
+	   bottom a phone's bars may be over. */
+	.log {
+		position: absolute;
+		bottom: 1rem;
+		left: 1rem;
+		display: grid;
+		grid-template-columns: auto auto;
+		column-gap: 2em;
+		margin: 0;
+		padding: 0.5em 0.75em;
+		background: rgb(5 2 26 / 0.85);
+		font-size: 0.75rem;
+		list-style: none;
+		transition: opacity 150ms;
+
+		& li {
+			display: contents;
+			color: rgb(5 217 232 / 0.7);
+		}
+
+		& .took {
+			text-align: right;
+		}
+
+		& .remark {
+			display: block;
+			grid-column: 1 / -1;
+			color: var(--violet);
+		}
+
+		& .stopped {
+			color: var(--pink);
+		}
+
+		/* The step that is under way, with a cursor where its time will go. */
+		& .going {
+			color: var(--pink);
+			text-shadow: 0 0 6px var(--pink);
+		}
+
+		& .going .took::after {
+			content: '▍';
+			color: var(--cyan);
+			animation: blink 1s steps(2, jump-none) infinite;
+		}
+	}
+
+	@media (orientation: portrait) {
+		.log {
+			top: 1rem;
+			bottom: auto;
+		}
+	}
+
+	@keyframes blink {
+		to {
 			opacity: 0;
 		}
-		to {
-			opacity: 0.85;
-		}
 	}
 
-	@keyframes breathe {
-		from {
-			scale: 1;
-		}
-		to {
-			scale: 1.012;
-		}
-	}
-
-	/* Still where motion is not wanted, and when there is nothing to wait for. */
+	/* Still where motion is not wanted. */
 	@media (prefers-reduced-motion: reduce) {
-		.blur,
-		.blur .near {
+		.log .going .took::after {
 			animation: none;
 		}
-	}
-
-	.failed .blur,
-	.failed .blur .near {
-		animation: none;
 	}
 
 	.notice {
@@ -418,7 +646,6 @@
 		left: 50%;
 		width: min(24rem, 100% - 3rem);
 		translate: -50% -50%;
-		color: #efe9de;
 		text-shadow: 0 0 0.5em #000, 0 0 0.15em #000;
 		font: 1.0625rem/1.5 system-ui, sans-serif;
 		text-align: center;

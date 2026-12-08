@@ -56,6 +56,11 @@ function yielded(): Promise<void> {
 	});
 }
 
+/** When nothing is having the building wait: now, or once what is has let it go. */
+export function unpaused(): Promise<void> {
+	return pauses ? new Promise((go) => waiting.push(go)) : Promise.resolve();
+}
+
 /**
  * Have the building wait, from its next breath, until the function this returns is called. More
  * than one thing can ask at once: it waits for them all.

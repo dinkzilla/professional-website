@@ -1,44 +1,38 @@
-// Takes the pictures of the personal side's room that its page shows, blurred, while the scene
-// itself loads (see src/routes/personal/+page.svelte):
+// Makes the drawing of the personal side's room that its page shows while the scene itself is
+// built (see src/routes/personal/+page.svelte): the room in lines, with a box for each thing in it.
 //
 //   npm run still
 //
-// Run it whenever the room has changed to look at: after the fliers on the board have (the
+// Run it whenever the room has changed in what is where: after the fliers on the board have (the
 // update-shows skill does), or when something in it is added, moved or remodelled.
 //
 // There are two, one for a window that is wider than it is tall and one for the other kind,
 // since the room is framed quite differently in each. Neither can match the scene as any one
-// window frames it, which is why they are blurred: small, soft, and saved in
-// src/lib/assets/still, each at two strengths of blur (the page goes between them). They are
-// taken with the room's screens off (?still on the dev server), because what is on those is
-// never the same twice.
+// window frames it; the page draws it again, as its own window has it, once it has a scene to
+// ask. Both are saved in src/lib/assets/still/outline.json. The scene itself says where the lines
+// go (see `outline` in src/lib/shelf/scene.ts): the page hands that over when it is asked for
+// with ?still, on the dev server.
 //
 // The scene sizes the room by the window's height where the window is wide, and shows more or
 // less of the wall either side; where it is tall, by its width, with more or less below. So the
-// wide picture is taken far wider than a window is likely to be, and the tall one taller, and the
+// wide drawing is made far wider than a window is likely to be, and the tall one taller, and the
 // page fits each by its other measure and lets the rest run off the edges.
 //
-// The pictures are of the dev server's page: the one that is running at localhost:5173 if there
+// The drawings are of the dev server's page: the one that is running at localhost:5173 if there
 // is one (or at --base), and otherwise one started here for the length of the run. They are
-// taken by a headless Chrome drawing the room on the CPU, which wants a lot of memory, so on
+// made by a headless Chrome drawing the room on the CPU, which wants a lot of memory, so on
 // Linux each runs as a systemd unit with a cap on it, one at a time, and is stopped as a whole
-// when its picture is taken. CHROME names the browser to use, if it is not google-chrome.
+// when its drawing is made. CHROME names the browser to use, if it is not google-chrome.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import sharp from 'sharp';
 
-// `saved` is the saved picture's width; `across` is the measure the page fits it by, as saved.
 const SHOTS = [
-	{ name: 'wide', width: 2080, height: 800, saved: 520, across: 200 },
-	{ name: 'tall', width: 430, height: 1000, saved: 200, across: 200 }
+	{ name: 'wide', width: 2080, height: 800 },
+	{ name: 'tall', width: 430, height: 1000 }
 ];
-// How soft a saved picture is, nearer focus and far from it: the blur's radius, as a share of
-// the measure the page fits it by, so that both pictures are as soft as each other on a screen.
-const SOFT = { '': 0.022, '-far': 0.045 };
-const QUALITY = 60;
 const PORT = 9333; // Chrome's, for being told what to do
 const UNIT = 'personal-still';
 const READY_S = 120; // how long the scene may take to come up
@@ -110,8 +104,8 @@ async function browse(width, height) {
 	};
 }
 
-/** A picture (PNG) of `url` in a window this size, taken once `ready` holds on the page. */
-async function shoot(url, width, height, ready) {
+/** What `ask` comes to on the page at `url`, in a window this size, once `ready` holds there. */
+async function shoot(url, width, height, ready, ask) {
 	const chrome = await browse(width, height);
 	try {
 		let target;
@@ -132,8 +126,17 @@ async function shoot(url, width, height, ready) {
 		});
 		let last = 0;
 		const waiting = new Map();
+		// What went wrong on the page, if anything did: said if the scene never comes up.
+		const wrong = [];
 		socket.onmessage = (message) => {
 			const reply = JSON.parse(message.data);
+			if (reply.method === 'Runtime.exceptionThrown') {
+				const thrown = reply.params.exceptionDetails;
+				wrong.push(thrown.exception?.description ?? thrown.text);
+			}
+			if (reply.method === 'Runtime.consoleAPICalled' && reply.params.type === 'error') {
+				wrong.push(reply.params.args.map((arg) => arg.description ?? arg.value).join(' '));
+			}
 			waiting.get(reply.id)?.(reply.result ?? {});
 			waiting.delete(reply.id);
 		};
@@ -146,6 +149,7 @@ async function shoot(url, width, height, ready) {
 				chrome.failed
 			]);
 		await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+		await send('Runtime.enable');
 		await send('Page.navigate', { url });
 		let up = false;
 		for (let i = 0; i < READY_S * 4 && !up; i++) {
@@ -153,10 +157,11 @@ async function shoot(url, width, height, ready) {
 			const answer = await send('Runtime.evaluate', { expression: `!!(${ready})`, returnByValue: true });
 			up = answer.result?.value === true;
 		}
-		if (!up) throw new Error(`the scene did not come up at ${url}`);
+		if (!up) throw new Error([`the scene did not come up at ${url}`, ...wrong].join('\n'));
 		await sleep(SETTLE_MS);
-		const { data } = await send('Page.captureScreenshot', { format: 'png' });
-		return Buffer.from(data, 'base64');
+		const answer = await send('Runtime.evaluate', { expression: ask, returnByValue: true });
+		if (answer.result?.value === undefined) throw new Error(`the page at ${url} had no answer`);
+		return answer.result.value;
 	} finally {
 		await chrome.stop();
 	}
@@ -165,24 +170,26 @@ async function shoot(url, width, height, ready) {
 const stop = await serve();
 try {
 	await mkdir(out, { recursive: true });
+	const outlines = {};
 	for (const shot of SHOTS) {
-		const picture = await shoot(
+		outlines[shot.name] = await shoot(
 			`${base}/personal/?still`,
 			shot.width,
 			shot.height,
 			// The scene's canvas is on the page, and what covered it while it loaded has gone.
-			`document.querySelector('.stage canvas') && !document.querySelector('.wall')`
+			`document.querySelector('.stage canvas') && !document.querySelector('.wall') && window.outline`,
+			`window.outline()`
 		);
-		for (const [suffix, soft] of Object.entries(SOFT)) {
-			const file = path.join(out, `${shot.name}${suffix}.webp`);
-			const { size } = await sharp(picture)
-				.resize({ width: shot.saved })
-				.blur(shot.across * soft)
-				.webp({ quality: QUALITY })
-				.toFile(file);
-			console.log(`${path.relative(root, file)}: ${size} bytes`);
-		}
+		console.log(`${shot.name}: ${outlines[shot.name].shapes.length} shapes`);
 	}
+	const file = path.join(out, 'outline.json');
+	// A shape to a line, which keeps what changed easy to see.
+	const drawn = Object.entries(outlines).map(
+		([name, { shapes, ...size }]) =>
+			`\t${JSON.stringify(name)}: ${JSON.stringify(size).slice(0, -1)},"shapes":[\n${shapes.map((shape) => `\t\t${JSON.stringify(shape)}`).join(',\n')}\n\t]}`
+	);
+	await writeFile(file, `{\n${drawn.join(',\n')}\n}\n`);
+	console.log(path.relative(root, file));
 } finally {
 	await stop();
 }

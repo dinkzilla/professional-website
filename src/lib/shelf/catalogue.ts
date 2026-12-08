@@ -377,7 +377,7 @@ export const catalogue: Entry[] = [
 		blurb: 'Still tied, for getting back into quickly.'
 	},
 	{
-		id: 'cassette',
+		id: 'cassette-deck',
 		label: 'cassette player',
 		blurb: 'Plays the tape. The transport buttons work.'
 	}

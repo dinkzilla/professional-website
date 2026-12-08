@@ -909,6 +909,29 @@ export async function buildRoom(rackHeight: number) {
 		works: [rope.userData.works, harness.userData.works, cat.userData.works].filter(Boolean) as Works[],
 		/** The board the fliers are on: a press on it takes one of them down. */
 		board,
+		/**
+		 * The room as a drawing of it has it (see `outline` in scene.ts): lines, each from one point
+		 * to another, where the walls and the floor meet and round the doorway and the window, and
+		 * the things that stand in it, each of which is drawn as a box.
+		 */
+		sketch: {
+			lines: [
+				[[-FAR, 0, 0], [CORNER, 0, 0]],
+				[[CORNER, 0, 0], [CORNER, 0, FAR]],
+				[[CORNER, 0, 0], [CORNER, FAR, 0]],
+				[[DOOR.left, 0, 0], [DOOR.left, doorHeight, 0]],
+				[[DOOR.left, doorHeight, 0], [DOOR.right, doorHeight, 0]],
+				[[DOOR.right, doorHeight, 0], [DOOR.right, 0, 0]],
+				[[CORNER, WINDOW.sill, WINDOW.far], [CORNER, WINDOW.top, WINDOW.far]],
+				[[CORNER, WINDOW.top, WINDOW.far], [CORNER, WINDOW.top, WINDOW.near]],
+				[[CORNER, WINDOW.sill, WINDOW.far], [CORNER, WINDOW.sill, WINDOW.near]]
+			] as [number, number, number][][],
+			parts: [
+				{ id: 'pinboard', object: board },
+				{ id: 'dominic', object: cat },
+				{ id: 'coat-rack', object: coats.group }
+			]
+		},
 		/** The sun through the doorway, which casts shadows of its own. */
 		sun: beam,
 		/** Where the tv's lead leaves its plug in the power strip, from the floor (see wiring.ts). */
