@@ -855,11 +855,13 @@ export function pad() {
 		// bound or lying loose, with the pad held up. A sheet in the air has none.
 		const read = (face: 'front' | 'sheet') => (lifted === 1 ? print[face].links : undefined);
 		block.userData.links = read(torn ? 'sheet' : 'front');
-		// With a character sheet on top, the pointer is a hand only over its links (see `plain` in
-		// scene.ts): there is a sheet of paper under it, and nothing on that to be pressed.
+		// With a sheet on top, the front one or a character sheet, the pointer is a hand only over its
+		// links (see `plain` in scene.ts): there is a sheet of paper under it, and nothing on that to
+		// be pressed.
 		const top = loose.length ? loose[loose.length - 1].kind : torn === 0 ? 'front' : torn < TEARS ? 'sheet' : 'card';
-		for (const part of [backer, block, glue]) part.userData.plain = top === 'sheet';
-		for (const sheet of sheets) sheet.leaf.traverse((part) => (part.userData.plain = top === 'sheet'));
+		const plain = top !== 'card';
+		for (const part of [backer, block, glue]) part.userData.plain = plain;
+		for (const sheet of sheets) sheet.leaf.traverse((part) => (part.userData.plain = plain));
 		for (const sheet of sheets) {
 			sheet.front.userData.links =
 				sheet.doing === 'lying' ? read(sheet.front.material === faces.front ? 'front' : 'sheet') : undefined;
