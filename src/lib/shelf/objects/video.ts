@@ -9,6 +9,7 @@ import {
 	CylinderGeometry,
 	ExtrudeGeometry,
 	Group,
+	LinearFilter,
 	Mesh,
 	MeshBasicMaterial,
 	Path,
@@ -68,7 +69,7 @@ const TV_RAISED = 0.14; // how far the bottom of the panel is above what it stan
  */
 function videoWorkings() {
 	// While the scene is on a page: has it drawn again.
-	let redraw: ((showing?: Object3D) => void) | undefined;
+	let redraw: ((showing?: Object3D) => boolean) | undefined;
 	let tvPicture: Object3D | undefined;
 	let switchedOn = false;
 	// The toggle switch. Up is high, which the program takes to mean at random.
@@ -79,8 +80,10 @@ function videoWorkings() {
 		redraw?.();
 	});
 	const mpv = createMpv(() => {
+		// On a page, a frame is taken only for a tv that is in view.
+		if (redraw && !redraw(tvPicture)) return false;
 		picture.needsUpdate = true;
-		redraw?.(tvPicture);
+		return true;
 	});
 	const firmware = createFirmware(mpv, oled, () => high);
 	const readout = new CanvasTexture(oled.canvas);
@@ -89,6 +92,10 @@ function videoWorkings() {
 		map.colorSpace = SRGBColorSpace;
 		map.anisotropy = 8;
 	}
+	// The tv's picture is new with every frame of video, and is never seen much smaller than it is:
+	// it goes without the smaller copies of itself that would have to be made each time.
+	picture.generateMipmaps = false;
+	picture.minFilter = LinearFilter;
 	// Both give out light of their own, so neither is lit by the room.
 	const glow = new MeshBasicMaterial({ map: readout, toneMapped: false });
 	const lcd = new MeshBasicMaterial({ map: picture, toneMapped: false });
@@ -108,7 +115,9 @@ function videoWorkings() {
 		flip() {
 			high = !high;
 		},
-		start(ask: (showing?: Object3D) => void) {
+		/** The scene is about to be drawn: a picture that was not sent while the tv was out of view is. */
+		seen: () => mpv.seen(),
+		start(ask: (showing?: Object3D) => boolean) {
 			redraw = ask;
 			mpv.run(true);
 			if (switchedOn) return;
@@ -358,6 +367,7 @@ function videoModule() {
 		dim: inside.dim,
 		screen: true,
 		tick(dt) {
+			inside.seen();
 			const up = inside.high ? 1 : 0;
 			turned = toward(turned, clicks, dt, 0.04);
 			pushed = toward(pushed, 0, dt, 0.06);

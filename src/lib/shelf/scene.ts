@@ -8,7 +8,9 @@
 // front edge is drawn.
 //
 // Nothing is drawn unless something changed: resize, hover, an object in flight, or one
-// that works by itself showing something new (the tv does, with every frame of video).
+// that works by itself showing something new (the tv does, with every frame of video). What
+// changes by itself is drawn at no more than AMBIENT_FPS, and the shadows of a light are drawn
+// again only when something in that light has moved.
 //
 // Most objects are picked up to be looked at. Some have parts that work where they are (the video
 // module's knob and switch): those are pressed in place, with nothing picked up.
@@ -165,9 +167,9 @@ const MIDDLE = (DEPTH * Math.sin(TURN)) / 2;
 const PAN_SLOP = 8;
 // How far it slides: until these come to the window's edge. On the left, a point on the back
 // wall just past the board; on the right, one on the wall that comes toward the viewer, this far
-// out from the corner. Nothing slides in a window that already takes them in.
+// out from the corner (which is just past the rods that hang there). Nothing slides in a window that already takes them in.
 const PAN_LEFT = { x: PINBOARD.left - 0.3, z: 0 };
-const PAN_RIGHT = { x: CORNER, z: 3 };
+const PAN_RIGHT = { x: CORNER, z: 1.6 };
 // The drift back takes this many seconds, and this many more from as far as the view slides.
 const IDLE_S = 3;
 const COAST_MIN = 60; // px a second: a finger lifted while going slower than this was not a flick...
@@ -176,6 +178,14 @@ const COAST_S = 0.33; // the time in which a coasting view loses all but 1/e of 
 const COAST_STOP = 12; // px a second: slower than this it has stopped
 const DRIFT_S = 1.5;
 const DRIFT_FAR_S = 2;
+// What goes on by itself (the air stirring things, the video, the name running across the
+// cassette player's display) has the scene drawn this many times a second and no more, however
+// many of them ask and however fast the screen is. Anything the visitor does, and anything in
+// flight, is drawn with every frame the screen has.
+const AMBIENT_FPS = 30;
+// A frame is taken if it comes this many ms short of its time: screens do not keep time exactly,
+// and one that waited for the frame after would run at half the speed meant.
+const AMBIENT_EARLY_MS = 4;
 
 export type LayoutMode = 'tall' | 'side';
 
@@ -199,6 +209,11 @@ export interface Host {
 	 * the object picked up, unless it is one that does something else (`link` in types.ts).
 	 */
 	onTap: (id: string | null) => void;
+	/**
+	 * The scene can no longer be drawn: the browser has taken its graphics context away (a phone
+	 * does, when it is short of memory), and it does not come back short of loading the page again.
+	 */
+	onLost: () => void;
 }
 
 export type Shelf = ReturnType<typeof createShelf>;
@@ -328,6 +343,18 @@ function createShelf() {
 	const heldLight = new SpotLight(0xfff1dc, 0, HELD_REACH, 0.6, 0.9, 0);
 	scene.add(heldLight, heldLight.target);
 
+	// Lost for good (see Host.onLost): nothing more is drawn. Nor is a press taken: what is under
+	// one can still be found without a context, and nobody can see what it would pick up. (The
+	// handlers say no as well, since a finger already down goes on sending to the canvas.)
+	let lost = false;
+	canvas.addEventListener('webglcontextlost', () => {
+		lost = true;
+		canvas.style.pointerEvents = 'none';
+		cancelAnimationFrame(frame);
+		frame = 0;
+		host?.onLost();
+	});
+
 	// The unit is rebuilt whenever the number of shelves changes.
 	let unit = new Group();
 	let shelves = FIT_SHELVES;
@@ -404,6 +431,11 @@ function createShelf() {
 	const room = buildRoom(unitHeight(FIT_SHELVES));
 	scene.add(room.group);
 	working.push(...room.works);
+
+	// The lights that cast shadows. Drawing a light's shadows is drawing the whole room over again
+	// from where the light is, so it is done only when `draw` says it is needed.
+	const casting = SHADOWS ? [wash, room.sun] : [];
+	for (const light of casting) light.shadow.autoUpdate = false;
 
 	function buildUnit() {
 		scene.remove(unit);
@@ -640,7 +672,13 @@ function createShelf() {
 		panMax = Math.max(0, reach(PAN_LEFT, 0));
 		panMin = Math.min(0, reach(PAN_RIGHT, width));
 		pan = Math.min(panMax, Math.max(panMin, pan));
+		// Whatever is held is moved to where it is held in a window of this size.
+		recast = true;
 		follow();
+		// Resizing the canvas empties it. While nothing else is being drawn (see `still`), it is
+		// drawn here and now, or it would stand black: a phone resizes the window as the page
+		// arrives.
+		if (stilled && host) drawNow();
 	}
 
 	/**
@@ -660,7 +698,8 @@ function createShelf() {
 	/** Put the camera where the layout says, and anything held in front of it. */
 	function follow() {
 		aim();
-		request();
+		// The room's shadows stay where they are; the shadow of something held goes with it.
+		request(!!held);
 	}
 
 	function aim() {
@@ -775,38 +814,113 @@ function createShelf() {
 		request();
 	}
 
-	function request() {
-		if (host && !frame) frame = requestAnimationFrame(draw);
+	// Nothing is drawn while this is set (see `still`).
+	let stilled = false;
+	// The frame that is asked for can wait its turn (see AMBIENT_FPS): nothing has asked for it
+	// but what goes on by itself.
+	let ambient = false;
+	let drawn = 0; // when the scene was last drawn, by the frames' clock
+	// Something that casts a shadow has moved, or may have: every light's shadows are drawn again
+	// with the next frame.
+	let recast = true;
+
+	/**
+	 * Draw again, with the next frame the screen has. Unless told that nothing which casts a
+	 * shadow has moved (the view has only slid), the shadows are drawn again with it.
+	 */
+	function request(cast = true) {
+		if (cast) recast = true;
+		ambient = false;
+		if (host && !frame && !stilled && !lost) frame = requestAnimationFrame(draw);
 	}
 
 	/**
 	 * Draw again because an object that works by itself has changed. Told which part of it shows
 	 * the change, only if some of that part is in the window: a frame of video is not worth
-	 * drawing for a tv that has been scrolled out of sight.
+	 * drawing for a tv that has been scrolled out of sight. Says whether it will be drawn.
 	 */
 	function redraw(showing?: Object3D) {
-		if (!showing || view.intersectsObject(showing)) request();
+		if (showing && !view.intersectsObject(showing)) return false;
+		// Nor will it be while nothing is (see `still`), or ever again.
+		if (stilled || lost) return false;
+		if (host && !frame) {
+			ambient = true;
+			frame = requestAnimationFrame(draw);
+		}
+		return true;
+	}
+
+	// Dev server only, with ?stats in the address: what each frame cost, in a corner of the window.
+	const stats = import.meta.env.DEV && new URLSearchParams(location.search).has('stats') ? meter() : undefined;
+
+	function meter() {
+		const readout = document.createElement('pre');
+		readout.style.cssText =
+			'position:fixed;z-index:9;right:0;bottom:0;margin:0;padding:4px 6px;font:11px/1.3 monospace;color:#9f9;background:rgb(0 0 0 / 0.7);pointer-events:none;';
+		let frames = 0;
+		let shadows = 0;
+		let spent = 0;
+		let since = performance.now();
+		return {
+			readout,
+			/** A frame was drawn: with this many lights' shadows, in this many ms of script. */
+			frame(recastLights: number, ms: number) {
+				frames++;
+				shadows += recastLights;
+				spent += ms;
+				const now = performance.now();
+				if (now - since < 1000) return;
+				const { calls, triangles } = renderer.info.render;
+				const { geometries, textures } = renderer.info.memory;
+				readout.textContent =
+					`${((frames * 1000) / (now - since)).toFixed(0)} fps  ${(spent / frames).toFixed(1)} ms script\n` +
+					`${(shadows / frames).toFixed(1)} shadow passes a frame\n` +
+					`${calls} calls  ${(triangles / 1000).toFixed(0)}k tris (last frame)\n` +
+					`${geometries} geometries  ${textures} textures  dpr ${renderer.getPixelRatio()}`;
+				frames = shadows = spent = 0;
+				since = now;
+			}
+		};
+	}
+
+	/** Draw here and now, whatever was waiting to be drawn and for whatever reason. */
+	function drawNow() {
+		cancelAnimationFrame(frame);
+		frame = 0;
+		ambient = false;
+		if (!lost) draw(performance.now());
 	}
 
 	function draw(now: number) {
+		// What goes on by itself waits for its time. Its clocks are its own, so nothing is lost.
+		if (ambient && now - drawn < 1000 / AMBIENT_FPS - AMBIENT_EARLY_MS) {
+			frame = requestAnimationFrame(draw);
+			return;
+		}
+		ambient = false;
+		drawn = now;
+		const began = stats ? performance.now() : 0;
 		frame = 0;
 		// Real elapsed time, so that a slow device drops frames instead of slowing the motion down.
 		const dt = Math.min((now - (last || now)) / 1000, 0.25);
 		last = now;
 		let moving = false;
+		let sliding = false; // the view is, which moves no shadow
 		let lift = 0;
 
 		if (coast) {
 			// Losing speed all the while, and stopped dead by the end of the wall.
-			const to = Math.min(panMax, Math.max(panMin, pan + coast.v * dt));
+			// (Its first frame may have no time in it, and go nowhere: that is not the wall.)
+			const on = pan + coast.v * dt;
+			const to = Math.min(panMax, Math.max(panMin, on));
 			coast.v *= Math.exp(-dt / COAST_S);
-			if (to === pan || Math.abs(coast.v) < COAST_STOP) {
+			if (to !== on || Math.abs(coast.v) < COAST_STOP) {
 				coast = undefined;
 				rest();
 			}
 			pan = to;
 			aim();
-			moving = true;
+			sliding = true;
 		}
 		if (drift) {
 			// Slow away, and slow to rest.
@@ -814,7 +928,7 @@ function createShelf() {
 			pan = drift.from * (1 - drift.t * drift.t * (3 - 2 * drift.t));
 			if (drift.t === 1) drift = undefined;
 			aim();
-			moving = true;
+			sliding = true;
 		}
 
 		for (const p of placed) {
@@ -928,9 +1042,30 @@ function createShelf() {
 		room.dim(DIM * lift);
 		for (const works of working) works.dim(dark && works.screen ? 1 : DIM * lift);
 
+		// A light's shadows are drawn again if anything may have moved, and otherwise only if the air
+		// is moving something that it shines on. (Where it shines is known once its shadows have been
+		// drawn, which they are the first time whatever is asked.) Sliding the view does move what is
+		// off its shelf, which is held where the window is: its shadow goes with it.
+		let recasts = 0;
+		for (const light of casting) {
+			const lit = light.shadow.getFrustum();
+			light.shadow.needsUpdate =
+				recast ||
+				moving ||
+				(sliding && lift > 0) ||
+				working.some((works) => {
+					const stirred = works.stirs?.();
+					return !!stirred && lit.intersectsObject(stirred);
+				});
+			if (light.shadow.needsUpdate) recasts++;
+		}
+		recast = false;
+
 		renderer.render(scene, camera);
+		stats?.frame(recasts, performance.now() - began);
 
 		if (moving) request();
+		else if (sliding) request(false);
 		else last = 0;
 	}
 
@@ -938,7 +1073,8 @@ function createShelf() {
 
 	const raycaster = new Raycaster();
 	const pointer = new Vector2();
-	let down: { x: number; y: number; id: number } | undefined;
+	// The press now on the window. One that caught the view as it coasted only stops it.
+	let down: { x: number; y: number; id: number; caught?: boolean } | undefined;
 	// A finger sliding the view: where it was, and the view was, when it began to.
 	// A finger sliding the view: where it began and from what, and how fast it is going (px a
 	// second) as of when (ms, by the events' clock).
@@ -1068,10 +1204,13 @@ function createShelf() {
 	}
 
 	function onPointerDown(event: PointerEvent) {
-		if (event.button !== 0 || !event.isPrimary) return;
+		if (lost || event.button !== 0 || !event.isPrimary) return;
 		down = { x: event.clientX, y: event.clientY, id: event.pointerId };
 		// A finger on the window stops the view where it is, for as long as it stays there.
-		if (event.pointerType !== 'mouse') drift = coast = undefined;
+		if (event.pointerType !== 'mouse') {
+			down.caught = !!coast;
+			drift = coast = undefined;
+		}
 		clearTimeout(idle);
 		const control = controlAt(under(event));
 		if (!control?.turn) return;
@@ -1090,7 +1229,7 @@ function createShelf() {
 		const turned = turning?.turned || !!panning;
 		down = undefined;
 		letGo();
-		if (!start || turned) return;
+		if (lost || !start || turned || start.caught) return;
 		// A press that moved was not a tap.
 		const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y);
 		if (moved > 10) return;
@@ -1122,6 +1261,7 @@ function createShelf() {
 	}
 
 	function onPointerMove(event: PointerEvent) {
+		if (lost) return;
 		if (turning?.id === event.pointerId) {
 			while (Math.abs(event.clientY - turning.y) >= CLICK_PX) {
 				const by = event.clientY > turning.y ? 1 : -1;
@@ -1173,6 +1313,7 @@ function createShelf() {
 	let wheeled: { control: Control; by: number } | undefined;
 
 	function onWheel(event: WheelEvent) {
+		if (lost) return;
 		const control = controlAt(under(event));
 		if (!control?.turn || event.ctrlKey) {
 			wheeled = undefined;
@@ -1265,16 +1406,28 @@ function createShelf() {
 			reflect();
 			draw(performance.now());
 		},
+		/**
+		 * Stop drawing, or start again. The curtain that falls from in front of the scene (see
+		 * #lib/PersonalLink.svelte) is drawn over it, and a phone cannot draw both at once at any
+		 * speed: the scene stands as it was last drawn until the curtain has gone.
+		 */
+		still(on: boolean) {
+			stilled = on;
+			if (!on) request();
+		},
 		/** Put the scene on a page, inside `element`, drawn before this returns. */
 		attach(element: HTMLElement, page: Host) {
 			host = page;
 			element.append(canvas);
+			if (lost) {
+				page.onLost();
+				return;
+			}
+			if (stats) element.append(stats.readout);
 			window.addEventListener('resize', layout);
 			for (const works of working) works.start(redraw);
 			layout();
-			cancelAnimationFrame(frame);
-			frame = 0;
-			draw(performance.now());
+			drawNow();
 		},
 		/** Take the scene off its page, with everything back on the shelf, and keep it for later. */
 		detach() {
@@ -1285,6 +1438,9 @@ function createShelf() {
 			window.removeEventListener('resize', layout);
 			for (const works of working) works.stop();
 			canvas.remove();
+			stats?.readout.remove();
+			// Everything goes back to where it stands.
+			recast = true;
 			held = hovered = undefined;
 			clearTimeout(idle);
 			panning = drift = coast = undefined;

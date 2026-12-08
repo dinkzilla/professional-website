@@ -4,7 +4,8 @@
 // browser, so that what is on the cassette is whatever the feed has in it at the time. The player
 // plays the newest episode first. The display shows the name of the one that is cued, running
 // across it from right to left, over and over. The back and next keys go from one episode to
-// another, round the ends of the list, and the play and pause keys do as they say. When one
+// another, round the ends of the list, except that the back key takes one that has been started
+// to its beginning, and the play and pause keys do as they say. When one
 // ends, the one after it (the next oldest) plays, and the oldest is the end of the tape.
 //
 // Or it may carry an album: its tracks, in their order. The player plays them as it plays
@@ -46,7 +47,7 @@ let line = '';
 let run = 0;
 let timer: ReturnType<typeof setInterval> | undefined;
 // While the scene is on a page: has it drawn again.
-let redraw: ((showing?: Object3D) => void) | undefined;
+let redraw: ((showing?: Object3D) => boolean) | undefined;
 
 // --- The feeds ----------------------------------------------------------------------------------
 
@@ -137,7 +138,8 @@ function running() {
 		timer = setInterval(() => {
 			// Once the last of it has gone off the left-hand edge, it comes in again.
 			run = (run + 1) % (columns + line.length * ADVANCE);
-			paint();
+			// The name runs on whether or not the display is in view, but is only drawn on it there.
+			if (!redraw || !face || redraw(face)) paint();
 		}, STEP_MS);
 	} else if (!on && timer) {
 		clearInterval(timer);
@@ -181,6 +183,9 @@ let list: Recording[] = [];
 let at = 0;
 let seated = false; // the cassette is in, and the door is shut on it
 let playing = false; // it is meant to be playing, whether or not any of it has arrived yet
+// One that is further in than this many seconds has been started, and the back key takes it to
+// its beginning. Short of that the key goes to the one before, so two presses still get there.
+const STARTED_S = 2;
 
 /** What is on that cassette, first to play first: of a feed, as much as has come. */
 const carried = () => album ?? ((feed && feeds.get(feed)?.episodes) || []);
@@ -264,13 +269,16 @@ export function pressed(key: Key) {
 	else if (key === 'pause') {
 		playing = false;
 		sound?.pause();
+	} else if (key === 'back' && sound && sound.currentTime > STARTED_S) {
+		// The one that is cued has been started: it goes back to its beginning.
+		sound.currentTime = 0;
 	} else cue((at + (key === 'next' ? 1 : list.length - 1)) % list.length);
 }
 
 // --- With the scene -----------------------------------------------------------------------------
 
 /** The scene has been put on a page: the feeds are fetched, ahead of a cassette going in. */
-export function start(ask: (showing?: Object3D) => void) {
+export function start(ask: (showing?: Object3D) => boolean) {
 	redraw = ask;
 	for (const url of feeds.keys()) refresh(url);
 	running();

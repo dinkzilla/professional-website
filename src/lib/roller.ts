@@ -6,9 +6,21 @@
 // Usage: `const roll = await prepare()` captures the page and covers it with the (so far
 // unpainted, so invisible) image; change the page underneath, then call `roll()`.
 
-import { canAnimate, capture, link, overlay, upload, viewport, warm } from '#lib/capture.ts';
+import {
+	canAnimate,
+	capture,
+	fit,
+	captureCanvas,
+	overlay,
+	stage,
+	strike,
+	upload,
+	viewport,
+	warm as warmCapture,
+	type Stage,
+} from '#lib/capture.ts';
 
-export { canAnimate as canRoll, warm };
+export { canAnimate as canRoll };
 
 const MAX_STROKES = 7; // must match N in the shader
 const SPACING = 280; // px: roughly how far apart neighbouring strokes sit
@@ -19,6 +31,8 @@ const TILT_SHARE = 0.35; // ...but never drift sideways by more than this share 
 const TOTAL_S = 1.4; // s: the whole job, before the per-stroke limits below
 const MIN_STROKE_S = 0.22;
 const MAX_STROKE_S = 0.34;
+const SETTLE_FRAMES = 3; // frames at the start whose time is capped at 1/30 s (see the roll)
+const MAX_FRAME_S = 0.1; // s: the most time one later frame may stand for
 
 const VERTEX = `
 attribute vec2 position;
@@ -124,31 +138,79 @@ function plan(width: number, height: number) {
 	return { strokes, halfWidth };
 }
 
+// The canvas, context and program, made once and kept (see `stage` in #lib/capture.ts).
+let made: Stage | undefined;
+// It could not be made. It is not tried again: each try may leave a context behind it, and a
+// browser that has too many takes the oldest away, which would be the scene's.
+let none = false;
+
+function staged() {
+	if (none) throw new Error('WebGL unavailable');
+	if (!made || made.gl.isContextLost()) {
+		try {
+			made = stage({ alpha: true, antialias: false, depth: false }, VERTEX, FRAGMENT, ['size', 'ratio', 'lines', 'marks'], ['position']);
+		} catch (error) {
+			none = true;
+			throw error;
+		}
+	}
+	return made;
+}
+
+// Ends the run that has the stage, if one has. There is one canvas and one context, so a wall
+// still in play when the next is prepared is finished at once (see `prepare`).
+let finish: (() => void) | undefined;
+
+/** Do the slow parts ahead of the tap: the fonts for a capture, and the WebGL context. */
+export function warm(): void {
+	warmCapture();
+	try {
+		fit(staged().canvas);
+	} catch {
+		// No WebGL: `prepare` will find that out again, and say so.
+	}
+}
+
 /**
  * Capture the visible page and lay it over the viewport.
  * Resolves to a function that paints it away, from left to right.
+ *
+ * A page that is all one canvas (the personal side's scene) can give `picture`, a copy of that
+ * canvas and its size on the page in CSS pixels: the copy is used as it is, which is at once,
+ * where capturing the page is a wait of most of a second on a phone.
  */
-export async function prepare(): Promise<() => void> {
+export async function prepare(picture?: {
+	canvas: HTMLCanvasElement;
+	width: number;
+	height: number;
+}): Promise<() => void> {
 	const { width, height, ratio } = viewport();
-	const image = await capture(width, height, ratio);
-	const canvas = overlay(width, height, ratio);
+	const image = picture
+		? captureCanvas(picture.canvas, picture.width, picture.height, width, height, ratio)
+		: await capture(width, height, ratio);
+	// An earlier wall may still be on the page, laid over it and not yet rolled, or being painted
+	// away. It draws with this same canvas and context, so it goes now, before this one is set up
+	// on them.
+	finish?.();
+	const set = staged();
+	const { canvas, gl } = set;
+	overlay(canvas, width, height, ratio);
+	const used: (WebGLBuffer | WebGLTexture | null)[] = [];
 
-	const gl = canvas.getContext('webgl', { alpha: true, antialias: false });
-	if (!gl) throw new Error('WebGL unavailable');
-
-	const program = link(gl, VERTEX, FRAGMENT);
-	const uniform = (name: string) => gl.getUniformLocation(program, name);
+	const uniform = (name: string) => set.uniform[name];
 	gl.uniform2f(uniform('size'), width, height);
 	gl.uniform1f(uniform('ratio'), canvas.height / height);
 
 	// One quad over the whole canvas; the fragment shader does the rest.
-	gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+	const quad = gl.createBuffer();
+	used.push(quad);
+	gl.bindBuffer(gl.ARRAY_BUFFER, quad);
 	gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-	const position = gl.getAttribLocation(program, 'position');
+	const position = set.attribute.position;
 	gl.enableVertexAttribArray(position);
 	gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
 
-	upload(gl, image);
+	used.push(upload(gl, image));
 	gl.viewport(0, 0, canvas.width, canvas.height);
 	gl.clearColor(0, 0, 0, 0);
 
@@ -183,31 +245,46 @@ export async function prepare(): Promise<() => void> {
 			}
 			marks[i * 3 + 1] = head;
 		});
-		gl!.uniform3fv(marksAt, marks);
-		gl!.clear(gl!.COLOR_BUFFER_BIT);
-		gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
+		gl.uniform3fv(marksAt, marks);
+		gl.clear(gl.COLOR_BUFFER_BIT);
+		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 	}
 
+	// The end of this run, however it comes: the wall painted away, or the next one taking the
+	// stage (see `finish`), before the roll or during it. Only the first call does anything, so
+	// the stage is struck once.
+	let over = false;
+	let pending = 0; // the frame that has been asked for, while the roller works
 	function remove() {
-		canvas.remove();
-		gl!.getExtension('WEBGL_lose_context')?.loseContext();
+		if (over) return;
+		over = true;
+		cancelAnimationFrame(pending);
+		if (finish === remove) finish = undefined;
+		strike(set, used);
 	}
+	finish = remove;
 
 	draw(-1);
 	document.body.append(canvas);
 
 	return () => {
+		// Cut short before it was rolled: there is nothing left to paint away.
+		if (over) return;
 		let last: number | undefined;
 		let elapsed = 0;
+		let frames = 0;
 		const frame = (now: number) => {
-			// Cap the frame time so a stall (e.g. the page change underneath) doesn't make the
-			// stroke jump ahead.
-			elapsed += Math.min((now - (last ?? now)) / 1000, 1 / 30);
+			// Real elapsed time, so that a slow device drops frames instead of painting in slow
+			// motion. The first few frames are capped short, so the stall as the page underneath
+			// settles in doesn't make the stroke jump ahead; after that only a long freeze is cut
+			// down.
+			const cap = frames++ < SETTLE_FRAMES ? 1 / 30 : MAX_FRAME_S;
+			elapsed += Math.min((now - (last ?? now)) / 1000, cap);
 			last = now;
 			if (elapsed >= strokes.length * strokeS) return remove();
 			draw(elapsed);
-			requestAnimationFrame(frame);
+			pending = requestAnimationFrame(frame);
 		};
-		requestAnimationFrame(frame);
+		pending = requestAnimationFrame(frame);
 	};
 }

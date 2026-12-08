@@ -26,8 +26,11 @@ const HEIGHT = 360;
 
 export type Mpv = ReturnType<typeof createMpv>;
 
-/** A player with nothing loaded. `sent` is called whenever the picture it sends has changed. */
-export function createMpv(sent: () => void) {
+/**
+ * A player with nothing loaded. `sent` is called whenever there is a new picture to send, before
+ * it is: if it says the picture would not be seen, that one is not sent (see `seen`).
+ */
+export function createMpv(sent: () => boolean) {
 	const picture = document.createElement('canvas');
 	picture.width = WIDTH;
 	picture.height = HEIGHT;
@@ -41,6 +44,7 @@ export function createMpv(sent: () => void) {
 	let watched = false; // whether the picture is being shown anywhere
 	let refused = false; // the browser would not start a video unasked
 	let moved: (() => void) | undefined;
+	let unsent = false; // the picture has changed since the last one that was sent
 
 	function open(clip: Clip): Player {
 		const video = document.createElement('video');
@@ -82,6 +86,10 @@ export function createMpv(sent: () => void) {
 
 	/** Send a frame of this video, or with none, black. */
 	function paint(video?: HTMLVideoElement) {
+		// Copying a frame is not free on a phone, and nor is sending it on: neither is done for a
+		// picture nobody is looking at.
+		unsent = !sent();
+		if (unsent) return;
 		c.fillStyle = '#000';
 		c.fillRect(0, 0, WIDTH, HEIGHT);
 		if (video?.videoWidth) {
@@ -91,7 +99,6 @@ export function createMpv(sent: () => void) {
 			const h = video.videoHeight * scale;
 			c.drawImage(video, (WIDTH - w) / 2, (HEIGHT - h) / 2, w, h);
 		}
-		sent();
 	}
 
 	/** Send each new frame of a file for as long as it is the one on screen. */
@@ -176,6 +183,10 @@ export function createMpv(sent: () => void) {
 		/** The file it is on: the one playing, or the one about to take its place. */
 		get file() {
 			return (incoming ?? playing)?.clip;
+		},
+		/** The picture may be looked at again: if it changed while it was not, it is sent as it is now. */
+		seen() {
+			if (unsent) paint(playing?.video);
 		},
 		/** Have this called whenever it goes on to another file, or to none. */
 		onfile(callback: (() => void) | undefined) {

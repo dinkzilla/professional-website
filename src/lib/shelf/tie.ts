@@ -82,6 +82,7 @@ export function blown(showing: Object3D, pose: (t: number, strength: number) => 
 			pose(aired, 0);
 		},
 		dim() {},
+		stirs: () => (frame ? showing : undefined),
 		lifted(share) {
 			slack = 1 - share;
 		},

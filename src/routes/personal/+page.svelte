@@ -31,8 +31,12 @@
 	let shelf: Shelf | undefined = $state();
 
 	const FADE_MS = 450; // how long the scene takes to come up through the picture
+	const ROLLER_WARM_MS = 2500; // how long after the scene is up the roller is made ready
 	let wall: 'up' | 'fading' | 'gone' = $state('up');
 	let failed = $state(false);
+	// The scene was here and can no longer be drawn (see Host.onLost in scene.ts): there is no
+	// getting it back short of loading the page again.
+	let lost = false;
 	// Counts the tries at getting the scene: a change sets the effect below going again.
 	let attempt = $state(0);
 
@@ -57,6 +61,7 @@
 		}
 		let gone = false;
 		let fade: ReturnType<typeof setTimeout> | undefined;
+		let warming: ReturnType<typeof setTimeout> | undefined;
 		// Whether the picture has been seen. It has not when the scene was ready before the page was
 		// (the usual way in from the work side), and then there is nothing to fade from.
 		let seen = false;
@@ -76,14 +81,30 @@
 				prepared.attach(stage, {
 					fitHeight: () => probe.clientHeight,
 					onLayout: () => {},
-					onTap: tap
+					onTap: tap,
+					onLost: () => {
+						// The picture goes back up in front of it, with the ways on.
+						clearTimeout(fade);
+						clearTimeout(warming);
+						lost = true;
+						wall = 'up';
+						failed = true;
+					}
 				});
 				shelf = prepared;
 				// On the dev server, ?pick=ID in the address picks that object up, for pictures of it held.
 				const pick = import.meta.env.DEV && new URLSearchParams(location.search).get('pick');
 				if (pick) pushState('', { picked: pick });
-				// The roller is loaded now, ahead of a tap on the tie.
-				import('#lib/roller.ts').then((roller) => roller.warm());
+				// The roller is loaded ahead of a tap on the tie, and makes its WebGL context, which a
+				// tap would otherwise wait seconds for on a phone. Making it holds the page up for as
+				// long, though, so it is left until the curtain that may be falling in front of this
+				// page (see #lib/PersonalLink.svelte) has had time to go.
+				// (Not if the scene was found lost as it was put here: nothing more is asked of a
+				// graphics card that has just taken a context away.)
+				if (lost) return;
+				warming = setTimeout(() => {
+					if (!gone) import('#lib/roller.ts').then((roller) => roller.warm());
+				}, ROLLER_WARM_MS);
 			})
 			.catch(() => {
 				// No scene (it failed to load, or there is no WebGL).
@@ -93,6 +114,7 @@
 			gone = true;
 			cancelAnimationFrame(look);
 			clearTimeout(fade);
+			clearTimeout(warming);
 			wall = 'up';
 			shelf?.detach();
 			shelf = undefined;
@@ -109,13 +131,23 @@
 		if (rolling) return;
 		rolling = true;
 		let roll: (() => void) | undefined;
-		// The roller takes a picture of the page, in which the scene's own canvas would be blank,
-		// so a copy of it stands in while the picture is taken.
-		const copy = shelf?.snapshot();
-		if (copy) shelf?.canvas.after(copy);
+		// The roller wants a picture of the page. The page is the scene's canvas and nothing else to
+		// be seen, so a copy of that is the picture, and there is no wait for one. Not so when the
+		// way out for a keyboard is showing: then the page is captured, as any other is, and since
+		// the scene's own canvas would be blank in that, the copy stands in for it meanwhile.
+		// (A scene that is lost has no picture to copy: the page is captured, with the wall on it.)
+		const copy = lost ? undefined : shelf?.snapshot();
+		const whole = !!document.activeElement?.matches('.way-out:focus-visible');
+		if (copy && whole) shelf?.canvas.after(copy);
 		try {
 			const roller = await import('#lib/roller.ts');
-			if (roller.canRoll()) roll = await roller.prepare();
+			if (roller.canRoll()) {
+				roll = await roller.prepare(
+					copy && shelf && !whole
+						? { canvas: copy, width: shelf.canvas.clientWidth, height: shelf.canvas.clientHeight }
+						: undefined
+				);
+			}
 		} catch {
 			// No roller (capture or WebGL failed): just go.
 		}
@@ -167,6 +199,7 @@
 					<button
 						type="button"
 						onclick={() => {
+							if (lost) return location.reload();
 							failed = false;
 							attempt += 1;
 						}}>Try again</button

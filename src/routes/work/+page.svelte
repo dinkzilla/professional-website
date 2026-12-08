@@ -223,7 +223,7 @@
 		</ul>
 	</section>
 
-	<p class="personal" hidden>
+	<p class="personal">
 		<PersonalLink class="back">personal stuff</PersonalLink>
 	</p>
 </div>

@@ -906,6 +906,8 @@ export function buildRoom(rackHeight: number) {
 		works: [rope.userData.works, harness.userData.works, cat.userData.works].filter(Boolean) as Works[],
 		/** The board the fliers are on: a press on it takes one of them down. */
 		board,
+		/** The sun through the doorway, which casts shadows of its own. */
+		sun: beam,
 		/** Where the tv's lead leaves its plug in the power strip, from the floor (see wiring.ts). */
 		tvPlug: power.tv,
 		/** How far the board was moved up from where PINBOARD has it, and so what is pinned to it. */

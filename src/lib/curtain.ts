@@ -5,16 +5,36 @@
 // Usage: `const drop = await prepare(clickX)` captures the page and puts the (still flat, so
 // invisible) cloth over it; change the page underneath, then call `drop()`.
 
-import { canAnimate, capture, link as linkProgram, overlay, upload, viewport, warm } from '#lib/capture.ts';
+import {
+	canAnimate,
+	capture,
+	captureAhead,
+	fit,
+	overlay,
+	stage,
+	strike,
+	upload,
+	viewport,
+	warm as warmCapture,
+	type Stage,
+} from '#lib/capture.ts';
 
-export { canAnimate as canDrop, warm };
+export { canAnimate as canDrop, captureAhead as ahead };
+export { forgetAhead as forget } from '#lib/capture.ts';
 
-const COLS = 40; // cloth cells across; rows follow from the viewport's aspect ratio
+// The cloth's cells are about this wide, within limits: a phone's narrow screen gets far fewer of
+// them than a desktop's, and it is the phone that can least afford them (the work each step is
+// in proportion to their number, and a tall screen has many rows of them).
+const CELL = 26; // px
+const MIN_COLS = 14;
+const MAX_COLS = 40;
 const STEP = 1 / 120; // s: fixed simulation timestep
 const RELAX = 4; // constraint passes per step: more is stiffer cloth
 const DAMPING = 0.996;
 const RIP_S = 0.32; // s: how long the tear takes to travel across the top edge
 const MAX_S = 4; // s: hard stop, in case the cloth somehow never leaves the screen
+const SETTLE_FRAMES = 3; // frames at the start whose time is capped at 1/30 s (see the drop)
+const MAX_FRAME_S = 0.1; // s: the most time one later frame may stand for
 
 const VERTEX = `
 attribute vec3 position;
@@ -49,19 +69,57 @@ void main() {
 	gl_FragColor = vec4(texture2D(page, vUv).rgb * shade, 1.0);
 }`;
 
+// The canvas, context and program, made once and kept (see `stage` in #lib/capture.ts).
+let made: Stage | undefined;
+// It could not be made. It is not tried again: each try may leave a context behind it, and a
+// browser that has too many takes the oldest away, which would be the scene's.
+let none = false;
+
+function staged() {
+	if (none) throw new Error('WebGL unavailable');
+	if (!made || made.gl.isContextLost()) {
+		try {
+			made = stage({ alpha: true, antialias: true }, VERTEX, FRAGMENT, ['size', 'eye'], ['position', 'normal', 'uv']);
+		} catch (error) {
+			none = true;
+			throw error;
+		}
+	}
+	return made;
+}
+
+// Ends the run that has the stage, if one has. There is one canvas and one context, so a curtain
+// still in play when the next is prepared is finished at once (see `prepare`).
+let finish: (() => void) | undefined;
+
+/** Do the slow parts ahead of the click: the fonts for the capture, and the WebGL context. */
+export function warm(): void {
+	warmCapture();
+	try {
+		fit(staged().canvas);
+	} catch {
+		// No WebGL: `prepare` will find that out again, and say so.
+	}
+}
+
 /**
  * Capture the visible page and lay it over the viewport as a flat sheet of cloth.
- * Resolves to a function that rips the sheet down, starting from the side nearest `originX`.
+ * Resolves to a function that rips the sheet down, starting from the side nearest `originX`,
+ * and itself resolves when the sheet has gone.
  */
-export async function prepare(originX = 0): Promise<() => void> {
+export async function prepare(originX = 0): Promise<() => Promise<void>> {
 	const { width, height, ratio } = viewport();
 	const image = await capture(width, height, ratio);
-	const canvas = overlay(width, height, ratio);
-
-	const gl = canvas.getContext('webgl', { alpha: true, antialias: true });
-	if (!gl) throw new Error('WebGL unavailable');
+	// An earlier curtain may still be on the page, hung and not yet dropped, or falling. It draws
+	// with this same canvas and context, so it goes now, before this one is set up on them.
+	finish?.();
+	const set = staged();
+	const { canvas, gl } = set;
+	overlay(canvas, width, height, ratio);
+	const used: (WebGLBuffer | WebGLTexture | null)[] = [];
 
 	// --- The cloth: a grid of points joined by fixed-length links. ---
+	const COLS = Math.max(MIN_COLS, Math.min(MAX_COLS, Math.round(width / CELL)));
 	const rows = Math.max(12, Math.min(64, Math.round((COLS * height) / width)));
 	const nx = COLS + 1;
 	const ny = rows + 1;
@@ -113,17 +171,16 @@ export async function prepare(originX = 0): Promise<() => void> {
 	}
 
 	// --- WebGL setup. ---
-	const program = linkProgram(gl, VERTEX, FRAGMENT);
-
 	const eye = Math.max(width, height) * 1.6;
-	gl.uniform2f(gl.getUniformLocation(program, 'size'), width, height);
-	gl.uniform1f(gl.getUniformLocation(program, 'eye'), eye);
+	gl.uniform2f(set.uniform.size, width, height);
+	gl.uniform1f(set.uniform.eye, eye);
 
 	const attribute = (name: string, data: Float32Array, size: number, usage: number) => {
 		const buffer = gl.createBuffer()!;
+		used.push(buffer);
 		gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
 		gl.bufferData(gl.ARRAY_BUFFER, data, usage);
-		const location = gl.getAttribLocation(program, name);
+		const location = set.attribute[name];
 		gl.enableVertexAttribArray(location);
 		gl.vertexAttribPointer(location, size, gl.FLOAT, false, 0, 0);
 		return buffer;
@@ -132,10 +189,12 @@ export async function prepare(originX = 0): Promise<() => void> {
 	const normalBuffer = attribute('normal', normals, 3, gl.DYNAMIC_DRAW);
 	const positionBuffer = attribute('position', pos, 3, gl.DYNAMIC_DRAW);
 
-	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+	const indexBuffer = gl.createBuffer();
+	used.push(indexBuffer);
+	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
 	gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
 
-	upload(gl, image);
+	used.push(upload(gl, image));
 
 	gl.viewport(0, 0, canvas.width, canvas.height);
 	gl.enable(gl.DEPTH_TEST);
@@ -164,12 +223,12 @@ export async function prepare(originX = 0): Promise<() => void> {
 
 	function draw() {
 		updateNormals();
-		gl!.bindBuffer(gl!.ARRAY_BUFFER, normalBuffer);
-		gl!.bufferSubData(gl!.ARRAY_BUFFER, 0, normals);
-		gl!.bindBuffer(gl!.ARRAY_BUFFER, positionBuffer);
-		gl!.bufferSubData(gl!.ARRAY_BUFFER, 0, pos);
-		gl!.clear(gl!.COLOR_BUFFER_BIT | gl!.DEPTH_BUFFER_BIT);
-		gl!.drawElements(gl!.TRIANGLES, indices.length, gl!.UNSIGNED_SHORT, 0);
+		gl.bindBuffer(gl.ARRAY_BUFFER, normalBuffer);
+		gl.bufferSubData(gl.ARRAY_BUFFER, 0, normals);
+		gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+		gl.bufferSubData(gl.ARRAY_BUFFER, 0, pos);
+		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+		gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
 	}
 
 	// --- Simulation: Verlet integration, then pull every link back to its rest length. ---
@@ -208,7 +267,8 @@ export async function prepare(originX = 0): Promise<() => void> {
 				const dx = pos[b3] - pos[a3];
 				const dy = pos[b3 + 1] - pos[a3 + 1];
 				const dz = pos[b3 + 2] - pos[a3 + 2];
-				const length = Math.hypot(dx, dy, dz) || 1;
+				// (Not Math.hypot, which is several times slower, and this is the inner loop.)
+				const length = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
 				const aPinned = a < nx && t < releaseAt[a % nx];
 				const bPinned = b < nx && t < releaseAt[b % nx];
 				if (aPinned && bPinned) continue;
@@ -237,22 +297,40 @@ export async function prepare(originX = 0): Promise<() => void> {
 		return true;
 	}
 
+	// The end of this run, however it comes: the cloth gone, or the next curtain taking the stage
+	// (see `finish`), before the drop or during it. Only the first call does anything, so the
+	// stage is struck once and the drop's promise resolved once.
+	let over = false;
+	let pending = 0; // the frame that has been asked for, while the cloth falls
+	let landed = () => {};
 	function remove() {
-		canvas.remove();
-		gl!.getExtension('WEBGL_lose_context')?.loseContext();
+		if (over) return;
+		over = true;
+		cancelAnimationFrame(pending);
+		if (finish === remove) finish = undefined;
+		strike(set, used);
+		landed();
 	}
+	finish = remove;
 
 	draw();
 	document.body.append(canvas);
 
 	return () => {
+		// Cut short before it was dropped: there is nothing left to fall.
+		if (over) return Promise.resolve();
+		const fallen = new Promise<void>((resolve) => (landed = resolve));
 		let simulated = 0;
 		let last: number | undefined;
 		let elapsed = 0;
+		let frames = 0;
 		const frame = (now: number) => {
-			// Cap the frame time so a stall (e.g. the page change underneath) doesn't make the
-			// cloth jump ahead.
-			elapsed += Math.min((now - (last ?? now)) / 1000, 1 / 30);
+			// Real elapsed time, so that a slow device (a phone drawing the scene underneath as
+			// well) drops frames instead of falling in slow motion. The first few frames are capped
+			// short, so the stall as the page underneath settles in doesn't make the cloth jump
+			// ahead; after that only a long freeze is cut down.
+			const cap = frames++ < SETTLE_FRAMES ? 1 / 30 : MAX_FRAME_S;
+			elapsed += Math.min((now - (last ?? now)) / 1000, cap);
 			last = now;
 			while (simulated + STEP <= elapsed) {
 				step(simulated);
@@ -260,8 +338,9 @@ export async function prepare(originX = 0): Promise<() => void> {
 			}
 			draw();
 			if (elapsed > MAX_S || gone()) remove();
-			else requestAnimationFrame(frame);
+			else pending = requestAnimationFrame(frame);
 		};
-		requestAnimationFrame(frame);
+		pending = requestAnimationFrame(frame);
+		return fallen;
 	};
 }

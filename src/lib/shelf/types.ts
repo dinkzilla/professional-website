@@ -145,15 +145,21 @@ export type Press = (hit: Intersection) => boolean;
 export interface Works {
 	/**
 	 * The scene has been put on a page. `redraw` has it drawn again, because the object has
-	 * changed; told which part of the object shows the change, only if that part is in view.
+	 * changed; told which part of the object shows the change, only if that part is in view. It
+	 * says whether it will be: a change nobody would see need not be made.
 	 */
-	start: (redraw: (showing?: Object3D) => void) => void;
+	start: (redraw: (showing?: Object3D) => boolean) => void;
 	/** The scene has been taken off its page. */
 	stop: () => void;
 	/** Move its parts on by `dt` seconds: true if they have further to go. */
 	tick: (dt: number) => boolean;
 	/** The room's lights are down by this share. */
 	dim: (share: number) => void;
+	/**
+	 * The part of it that the air is moving just now, if it is: its shadow moves with it, so the
+	 * shadows of any light it is in are drawn again with every frame (see `draw` in scene.ts).
+	 */
+	stirs?: () => Object3D | undefined;
 	/**
 	 * It is a screen: what `dim` darkens is what gives out light of its own. The scene can be drawn
 	 * with these off (see `screens` in scene.ts).

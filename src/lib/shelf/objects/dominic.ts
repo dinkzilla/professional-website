@@ -379,6 +379,8 @@ export function dominic() {
 		};
 		const works: Works = {
 			...blown(body, pose),
+			// His breathing is in how he is drawn, which his shadow is not: it lies still.
+			stirs: undefined,
 			// The floor throws less light back at him when the room's lights are down.
 			dim: (share) => bounce.value.copy(FUR.bounce).multiplyScalar(1 - share)
 		};
