@@ -742,6 +742,19 @@ async function createShelf() {
 		if (stilled && host) drawNow();
 	}
 
+	// The scene is laid out again whenever the canvas changes size, as it is measured once it has.
+	// The window's resize event is not waited on: a phone being turned round can send it before the
+	// page has its new size, and nothing after, which left the scene laid out for the old size and
+	// drawn stretched (on an iPhone, turned back upright).
+	const resizing = new ResizeObserver(() => {
+		if (canvas.clientWidth === width && canvas.clientHeight === height) return;
+		layout();
+		// This comes after the frame has been drawn, and resizing the canvas has emptied it: it is
+		// drawn again before the screen shows it, or it would flash empty. (Laid out while nothing
+		// else is drawn, it already has been.)
+		if (!stilled) drawNow();
+	});
+
 	/**
 	 * How far the view has to slide to bring a point of the room (at any height: the camera is not
 	 * tilted) to `to` px across the window. The view slides as a window does across a picture, so
@@ -1674,7 +1687,7 @@ async function createShelf() {
 				return;
 			}
 			if (stats) element.append(stats.readout);
-			window.addEventListener('resize', layout);
+			resizing.observe(canvas);
 			for (const works of working) works.start(redraw);
 			layout();
 			drawNow();
@@ -1685,7 +1698,7 @@ async function createShelf() {
 			cancelAnimationFrame(frame);
 			frame = 0;
 			last = 0;
-			window.removeEventListener('resize', layout);
+			resizing.disconnect();
 			for (const works of working) works.stop();
 			canvas.remove();
 			stats?.readout.remove();

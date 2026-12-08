@@ -558,8 +558,8 @@
 	   bottom a phone's bars may be over. */
 	.log {
 		position: absolute;
-		bottom: 1rem;
-		left: 1rem;
+		bottom: max(1rem, env(safe-area-inset-bottom));
+		left: max(1rem, env(safe-area-inset-left));
 		display: grid;
 		grid-template-columns: auto auto;
 		column-gap: 2em;
@@ -604,7 +604,7 @@
 
 	@media (orientation: portrait) {
 		.log {
-			top: 1rem;
+			top: max(1rem, env(safe-area-inset-top));
 			bottom: auto;
 		}
 	}
@@ -664,7 +664,8 @@
 		position: fixed;
 		z-index: 2;
 		top: 0.75rem;
-		left: 0.75rem;
+		/* Clear of a phone's notch, held on its side. */
+		left: max(0.75rem, env(safe-area-inset-left));
 		padding: 0.5rem 0.75rem;
 		color: #f0c040;
 		background: rgb(18 17 16 / 0.92);
