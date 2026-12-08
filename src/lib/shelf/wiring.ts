@@ -87,7 +87,7 @@ const from = (g: Group, x: number, y: number, z: number) => new Vector3(x, y, z)
  * lower receptacle's face at `outlet`. `tv` is where the tv's lead leaves its plug: the lead
  * itself is built with the rack (see rackWiring).
  */
-export function powerStrip(outlet: Vector3) {
+export async function powerStrip(outlet: Vector3) {
 	const group = new Group();
 
 	// The strip, built lying along z with its cord at the far end, then turned askew.
@@ -163,7 +163,7 @@ export function powerStrip(outlet: Vector3) {
 	const leg = solid(RACK_WIDTH / 2 + BOARD - 0.025, LEGS / 2, STANDOFF + RACK_DEPTH - 0.025, 0.06, LEGS, 0.06); // the rack's front right one
 	group.add(
 		lead(
-			settle({
+			await settle({
 				from: wallPlug,
 				out: new Vector3(0, 0, 1),
 				to: from(strip, 0, END.y, -STRIP.l / 2 - END.sleeve + 0.006),
@@ -190,7 +190,7 @@ export function powerStrip(outlet: Vector3) {
 	const gland = new Vector3(0.46, under, 0.45);
 	group.add(
 		lead(
-			settle({
+			await settle({
 				from: rack,
 				out: new Vector3(0, 1, 0),
 				to: gland,
@@ -264,7 +264,7 @@ export function powerStrip(outlet: Vector3) {
 	// behind it.
 	group.add(
 		lead(
-			settle({
+			await settle({
 				from: from(brick, -brickEnd, BRICK.h / 2, 0),
 				out: side(-1),
 				to: new Vector3(-1.68, 0.2, 0.032),
@@ -343,7 +343,7 @@ const TV_INLET = new Vector3(0.2, 0.269, -0.095);
  * mounted panels. `tv` is where the tv stands and how it is turned, and `plug` is where its lead
  * leaves the power strip, from the floor.
  */
-export function rackWiring(at: {
+export async function rackWiring(at: {
 	floor: number;
 	top: number;
 	video: number;
@@ -366,7 +366,7 @@ export function rackWiring(at: {
 	const tall = at.top - at.floor - LEGS;
 	group.add(
 		lead(
-			settle({
+			await settle({
 				from: onTv(TV_INLET.x, TV_INLET.y - PLUG_OUT, TV_INLET.z),
 				out: new Vector3(0, -1, 0),
 				to: socket,

@@ -45,6 +45,7 @@ import {
 	Shape,
 	SpotLight,
 	SRGBColorSpace,
+	type Texture,
 	Vector2,
 	Vector3,
 	WebGLCubeRenderTarget,
@@ -52,6 +53,7 @@ import {
 	type Intersection
 } from 'three';
 import { buildRoom, CORNER, SHADOWS } from './room.ts';
+import { breath, deepBreath } from './pace.ts';
 import { rackWiring } from './wiring.ts';
 import { smooth } from './parts.ts';
 import {
@@ -216,7 +218,7 @@ export interface Host {
 	onLost: () => void;
 }
 
-export type Shelf = ReturnType<typeof createShelf>;
+export type Shelf = Awaited<ReturnType<typeof createShelf>>;
 
 interface Placed {
 	item: Item;
@@ -245,7 +247,7 @@ const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 
 /** Build the scene and draw it once, off the page, so that it can be shown without delay. */
 export async function prepare(): Promise<Shelf> {
 	await Promise.all([loadPrinting(), loadModels()]);
-	const shelf = createShelf();
+	const shelf = await createShelf();
 	await shelf.warm();
 	return shelf;
 }
@@ -278,7 +280,10 @@ function mountingHoles() {
 	return texture;
 }
 
-function createShelf() {
+// Built a piece at a time, with a breath between pieces (see pace.ts), so that the page it is
+// built in the background of is not held up for the whole of it.
+async function createShelf() {
+	await deepBreath();
 	const canvas = document.createElement('canvas');
 	// The page showing the scene, if one is.
 	let host: Host | undefined;
@@ -359,7 +364,9 @@ function createShelf() {
 	let unit = new Group();
 	let shelves = FIT_SHELVES;
 
-	const placed: Placed[] = items.map((item) => {
+	const placed: Placed[] = [];
+	for (const item of items) {
+		await breath();
 		const group = item.build();
 		group.traverse((o) => (o.userData.item = item.id));
 		const bounds = new Box3().setFromObject(group);
@@ -371,7 +378,7 @@ function createShelf() {
 		group.quaternion.copy(shelfRotation);
 		const standing = new Box3().setFromObject(group);
 		scene.add(group);
-		return {
+		placed.push({
 			item,
 			group,
 			centre: bounds.getCenter(new Vector3()),
@@ -387,8 +394,8 @@ function createShelf() {
 			rock: -1,
 			tip: 0,
 			works: group.userData.works
-		};
-	});
+		});
+	}
 	const working = placed.flatMap((p) => p.works ?? []);
 	// What is kept in or on another object, with the object that carries it.
 	const riders = placed.flatMap((p) => {
@@ -428,7 +435,9 @@ function createShelf() {
 	const shelfY = (index: number) => -drop(index + 1);
 
 	// The walls, the floor the legs stand on, and what is outside (see room.ts).
-	const room = buildRoom(unitHeight(FIT_SHELVES));
+	await deepBreath();
+	const room = await buildRoom(unitHeight(FIT_SHELVES));
+	await deepBreath();
 	scene.add(room.group);
 	working.push(...room.works);
 
@@ -437,7 +446,7 @@ function createShelf() {
 	const casting = SHADOWS ? [wash, room.sun] : [];
 	for (const light of casting) light.shadow.autoUpdate = false;
 
-	function buildUnit() {
+	async function buildUnit() {
 		scene.remove(unit);
 		unit.traverse((o) => o instanceof Mesh && o.geometry.dispose());
 		unit = new Group();
@@ -584,7 +593,7 @@ function createShelf() {
 		// the ribbon from the cassette player to the video module (see wiring.ts). It is part of the
 		// unit, but placed from the wall, which the unit stands off.
 		const tv = placed.find((p) => p.item.id === 'tv')!;
-		const wiring = rackWiring({
+		const wiring = await rackWiring({
 			floor: -height,
 			top: shelfY(0),
 			video: shelfY(1),
@@ -1350,7 +1359,9 @@ function createShelf() {
 	canvas.addEventListener('pointermove', onPointerMove);
 	canvas.addEventListener('pointerleave', onPointerLeave);
 
-	buildUnit();
+	await deepBreath();
+	await buildUnit();
+	await deepBreath();
 
 	return {
 		/** Bring an object forward (by id), or put whatever is held back (null). */
@@ -1370,9 +1381,9 @@ function createShelf() {
 			dark = !on;
 			request();
 		},
-		setShelves(count: number) {
+		async setShelves(count: number) {
 			shelves = count;
-			buildUnit();
+			await buildUnit();
 			layout();
 		},
 		/**
@@ -1401,9 +1412,35 @@ function createShelf() {
 			emptied(() => renderer.compile(scene, camera));
 			renderer.setRenderTarget(null);
 			await renderer.compileAsync(scene, camera);
+			// The pictures things are printed and painted with are handed to the graphics card one
+			// at a time, with a breath between. Left to the first draw, they would all go in that
+			// one go, which is most of what made it a long one.
+			const pictures = new Set<Texture>();
+			scene.traverse((o) => {
+				const of = (o as Mesh).material;
+				for (const material of Array.isArray(of) ? of : of ? [of] : []) {
+					for (const value of Object.values(material)) {
+						const picture = value as Texture | null;
+						if (!picture?.isTexture || !picture.image) continue;
+						// Not what is drawn into (it has no picture to hand over), nor a video, which is
+						// handed over frame by frame as it plays.
+						if (picture.isRenderTargetTexture || (picture as { isVideoTexture?: boolean }).isVideoTexture) continue;
+						if ((picture as { isCubeTexture?: boolean }).isCubeTexture) continue;
+						pictures.add(picture);
+					}
+				}
+			});
+			for (const picture of pictures) {
+				await deepBreath();
+				if (lost) break;
+				renderer.initTexture(picture);
+			}
 			// A full draw, which is what stands the objects on their shelves.
+			await deepBreath();
 			draw(performance.now());
+			await deepBreath();
 			reflect();
+			await deepBreath();
 			draw(performance.now());
 		},
 		/**

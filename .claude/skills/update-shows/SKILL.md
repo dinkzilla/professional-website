@@ -26,7 +26,23 @@ If the show that should be offered has no flyer image, offer that organiser's mo
 that does have one. These two are guaranteed a place on the list, not on the board: the user may
 pick neither.
 
-**The other eighteen** are metal shows in Richmond, Virginia, upcoming, ranked:
+**What is on the board now and has not passed** (the user's instruction, 2026-12-07). Before
+searching, look at the seven fliers in `src/lib/assets/fliers/` (`1.webp` to `7.webp`) and read
+each one's date off the image: nothing else records which show a flier is for. Every one whose
+show is today or later goes on the list of twenty, whatever its genre and wherever it would
+have ranked, so the user can keep it. A poster with more than one date (a venue show list, a
+run of nights) has passed only when its last date has: until then it is carried over, however
+many of its dates are behind it. A flier with no date to read is not carried over on its own: mention it, so the user
+can ask for it.
+
+The candidate for such a show is the board's own file, copied out of `src/lib/assets/fliers/`
+as it is, not a fresh download: the user may have edited it (dark ones brightened), and
+`npm run fliers` removes the old files when it runs. If the search turns the same show up
+again, it is one candidate, with the board's copy as its image. If the board's flier is the
+Sunday Soundtracks or RVA Pro Wrestling one that would be offered anyway, it is that option,
+with the board's copy.
+
+**The rest of the twenty** (eighteen, less the ones carried over from the board) are metal shows in Richmond, Virginia, upcoming, ranked:
 
 1. screamo and noise first,
 2. then other metal and its neighbours (hardcore, powerviolence, grind, doom, sludge, black
@@ -40,7 +56,7 @@ check ticket pages and venue calendars. Within that window the sooner shows are 
 preferred: genre ranks first, as above, and between two shows of the same standing the sooner
 one goes higher.
 
-If there are not eighteen upcoming metal shows with flyers, fill out the list with the nearest
+If there are not enough upcoming metal shows with flyers to reach twenty, fill out the list with the nearest
 thing (heavy punk, then recent metal shows just past) rather than offering fewer, and say so.
 
 **Venue show lists come first.** Some venues post one poster listing all their coming shows: a
@@ -137,15 +153,17 @@ Save into `flier-candidates/` at the top of the repository (it is git-ignored), 
 what was there from the last run:
 
 - `01.jpg` to `20.jpg` (whatever the image's own format is), with Sunday Soundtracks as 01 and
-  RVA Pro Wrestling as 02, then the rest in rank order;
+  RVA Pro Wrestling as 02, then the ones carried over from the board, soonest first, then the
+  rest in rank order;
 - `candidates.json`: for each number, the show, date, venue, lineup, the page it came from, and
-  one line on why it is on the list;
+  one line on why it is on the list (for one carried over, that it is on the board now; the
+  page may be unknown);
 - `index.html`: a contact sheet of the twenty images, each under its number in large type, with the
-  show, date, venue and a link to its page beneath. Plain and self-contained, reading the images
-  from beside it.
+  show, date, venue and a link to its page beneath, and "on the board now" on each one carried
+  over. Plain and self-contained, reading the images from beside it.
 
 Open the contact sheet for the user (`xdg-open flier-candidates/index.html`) and also give the
-list in the terminal: number, show, date, venue.
+list in the terminal: number, show, date, venue, marking the ones on the board now.
 
 ## 4. The pick
 

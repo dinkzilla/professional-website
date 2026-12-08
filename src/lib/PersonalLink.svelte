@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { pause } from '#lib/shelf/pace.ts';
 	import { prepareShelf } from '#lib/shelf/ready.ts';
 	import { href } from '#lib/sides.ts';
 
@@ -102,6 +103,10 @@
 		event.preventDefault();
 		if (dropping) return;
 		dropping = true;
+		// If the scene is still being built, the building waits from here until the curtain has
+		// gone (see #lib/shelf/pace.ts): the curtain falls at once, from in front of the picture
+		// the personal page shows meanwhile, and is not slowed by work nobody can see.
+		const resume = pause();
 		const target = (event.currentTarget as HTMLAnchorElement).pathname;
 		let fall: (() => Promise<void>) | undefined;
 		try {
@@ -110,12 +115,22 @@
 		} catch {
 			// No curtain (capture or WebGL failed): just go.
 		}
-		await goto(target);
-		if (fall) {
+		try {
+			await goto(target);
+		} catch (error) {
+			resume();
+			dropping = false;
+			throw error;
+		}
+		if (!fall) resume();
+		else {
 			// The scene behind is not drawn again until the curtain has gone (see `still` in
 			// #lib/shelf/scene.ts). If it is not built yet, it is left alone: it is not on the page.
 			let down = false;
-			const fallen = fall().then(() => (down = true));
+			const fallen = fall().then(() => {
+				down = true;
+				resume();
+			});
 			prepareShelf()
 				.then((shelf) => {
 					if (down) return;

@@ -5,7 +5,8 @@
 // and held pointing a given way for its first few links, as a plug's sleeve holds a lead. The
 // chain is started along a rough path (the two ends, and any points given for it to go by, which
 // is how it is told which side of something to pass), given a length, and left to settle. That is
-// done once, when the cable is built: nothing here runs while the scene is drawn.
+// done once, when the cable is built: nothing here runs while the scene is drawn. It is a second
+// or more of work on a phone for each cable, so it is done a little at a time (see pace.ts).
 //
 // What settles the chain is position-based: each pass moves the links under their weight, then
 // puts right, over and over, what that broke (the links' lengths, the straightness of the chain,
@@ -14,6 +15,7 @@
 // drawn through points is not.
 
 import { CatmullRomCurve3, Matrix4, Vector3 } from 'three';
+import { breath } from './pace.ts';
 
 const LINK = 0.014; // about the length of a link
 const STEPS = 700;
@@ -64,7 +66,7 @@ export type Cable = {
 };
 
 /** The points a cable settles through, a link apart, from its start to its end. */
-export function settle(c: Cable): Vector3[] {
+export async function settle(c: Cable): Promise<Vector3[]> {
 	const out = c.out.clone().normalize();
 	const into = c.into.clone().normalize();
 	const HELD = Math.max(2, Math.round((c.hold ?? 0.045) / LINK)); // links at each end that are held in line
@@ -125,6 +127,7 @@ export function settle(c: Cable): Vector3[] {
 	};
 
 	for (let step = 0; step < STEPS; step++) {
+		await breath();
 		for (let i = HELD; i < n - HELD; i++) {
 			const k = 3 * i;
 			for (let a = 0; a < 3; a++) {
@@ -175,7 +178,7 @@ export function settle(c: Cable): Vector3[] {
 					const dx = p[b] - p[a];
 					const dy = p[b + 1] - p[a + 1];
 					const dz = p[b + 2] - p[a + 2];
-					const l = Math.hypot(dx, dy, dz) || 1e-9;
+					const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9;
 					if (l >= chord) continue;
 					const off = (l - chord) / l / (wa + wb);
 					p[a] += dx * off * wa;
@@ -194,7 +197,7 @@ export function settle(c: Cable): Vector3[] {
 				const dx = p[b] - p[a];
 				const dy = p[b + 1] - p[a + 1];
 				const dz = p[b + 2] - p[a + 2];
-				const l = Math.hypot(dx, dy, dz) || 1e-9;
+				const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9;
 				const wa = held(i) ? 0 : 1;
 				const wb = held(i + 1) ? 0 : 1;
 				if (wa + wb === 0) continue;
@@ -224,6 +227,7 @@ export function settle(c: Cable): Vector3[] {
 	// along the chain, with the held links at each end staying where they are.
 	const eased = new Float64Array(3 * n);
 	for (let pass = 0; pass < EASE; pass++) {
+		if (pass % 50 === 0) await breath();
 		eased.set(p);
 		for (let i = HELD; i < n - HELD; i++) {
 			const k = 3 * i;

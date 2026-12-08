@@ -46,6 +46,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { AMP, AMP_JACK, braided, HOOK, PINBOARD } from './items.ts';
+import { deepBreath } from './pace.ts';
 import { powerStrip } from './wiring.ts';
 import { dominic } from './objects/dominic.ts';
 import { buildRod } from './rod.ts';
@@ -72,7 +73,7 @@ const WINDOW = { near: 5.2, far: 0.3, sill: 1.3, top: 2.6 };
 const SHORE = -2.6; // z where the yard ends and the lake begins
 const HORIZON = -150;
 
-export function buildRoom(rackHeight: number) {
+export async function buildRoom(rackHeight: number) {
 	const group = new Group();
 	const doorHeight = rackHeight - 0.05; // low enough that its top is in view
 
@@ -86,7 +87,9 @@ export function buildRoom(rackHeight: number) {
 		// a joint's full step between neighbouring pixels then tips the surface about 40 degrees.
 		bumpScale: 3
 	});
+	await deepBreath();
 	const planks = floorboards(FAR + CORNER, FAR);
+	await deepBreath();
 	// The colour is all in the paint (see floorboards); the relief is slight, just grain, gaps and dents.
 	const boards = new MeshStandardMaterial({ roughness: 0.8, map: planks.map, bumpMap: planks.bump, bumpScale: 1 });
 	// All the woodwork: the door and window frames, the skirting, and the frame of the pinboard.
@@ -351,7 +354,7 @@ export function buildRoom(rackHeight: number) {
 	barrel(CONDUIT.r + 0.011, 0.012, zinc, outletLeft - 0.006, OUTLET.y, CONDUIT.z, false, 6);
 	// Plugged into the lower receptacle, a power strip on the floor, and what is plugged into that
 	// (see wiring.ts).
-	const power = powerStrip(new Vector3(OUTLET.x, OUTLET.y - 0.052, coverZ + 0.008));
+	const power = await powerStrip(new Vector3(OUTLET.x, OUTLET.y - 0.052, coverZ + 0.008));
 	group.add(power.group);
 	// On the other side of the door, a second box of the same kind with the light switch in it.
 	// Its conduit drops to the height the outlet's runs at, turns toward the corner, runs along
