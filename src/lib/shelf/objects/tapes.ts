@@ -1,6 +1,7 @@
-// The two cassettes in their cases, one lying on the other, on the shelf in front of the trophy
-// (see trophy.ts), and how a cassette goes from a case to the player in the rack below (see
-// cassette.ts) and back.
+// The two cassettes' cases, one lying on the other, on the shelf in front of the trophy (see
+// trophy.ts), and how a cassette goes from a case to the player in the rack below (see
+// cassette.ts) and back. The album's cassette starts in the player, paused on one of its tracks
+// picked at random, and its case starts empty; the podcast's starts in its case.
 //
 // A cassette is not part of its case: it is a thing of its own, which is in one case or the other
 // or in the player. One carries a podcast, which the player plays (see playback.ts); the other
@@ -194,6 +195,8 @@ interface Card {
 	feed?: string;
 	/** The album on the cassette, if it carries one: its tracks, in their order. */
 	tracks?: playback.Recording[];
+	/** The cassette starts in the player, not in its case. */
+	inPlayer?: boolean;
 }
 
 /** The cards' pictures, once fetched. */
@@ -363,6 +366,9 @@ let finished: Case | undefined;
 // then it is on its way up, and is pressed, as if by hand, when it gets there.
 let wanted: Case | undefined;
 let fetching: Case | undefined;
+// The cassette that starts in the player, built with its case, which is built first: it waits
+// here for the player.
+let waiting: Object3D | undefined;
 
 const busy = () => steps.length > 0 || tweens.length > 0;
 
@@ -564,8 +570,9 @@ export function takesTapes(door: Group, seat: Vector3) {
 		door.add(o);
 		return o;
 	};
-	// A new player is empty, whatever an earlier build of the scene left in this module: the
-	// cassettes that were moving, and the one that was in the old player, are not in this scene.
+	// A new player has nothing in it but the cassette that starts there (below), whatever an
+	// earlier build of the scene left in this module: the cassettes that were moving, and the one
+	// that was in the old player, are not in this scene.
 	player.holds = undefined;
 	playback.ejected();
 	steps = [];
@@ -577,6 +584,16 @@ export function takesTapes(door: Group, seat: Vector3) {
 	// Dropped in from above the open door, and pulled out the same way.
 	player.mouth = anchor(0, CASSETTE.short * 1.1, 0);
 	player.aside = anchor(0.16, CASSETTE.short * 1.7, 0.35);
+	// The cassette that starts in the player is in it, its door shut, paused on a track picked at
+	// random. A press on it is a press on the player, as for one that was put in.
+	const tracks: playback.Recording[] | undefined = waiting?.userData.tracks;
+	if (waiting && tracks?.length) {
+		waiting.traverse((o) => (o.userData.press = undefined));
+		player.seat.add(waiting);
+		player.holds = waiting;
+		playback.loaded(tracks, Math.floor(Math.random() * tracks.length));
+	}
+	waiting = undefined;
 }
 
 // While the scene is on a page: has it drawn again.
@@ -823,10 +840,14 @@ function tape(index: number, title: string, card: Card) {
 		// A press on any of it, or on what is in it, is a press on the case.
 		const pressed = () => press(held);
 		g.traverse((o) => (o.userData.press = pressed));
-		// It starts with its own cassette in it.
-		held.holds = cassette(title, card);
-		held.holds.traverse((o) => (o.userData.press = pressed));
-		slot.add(held.holds);
+		// It starts with its own cassette in it, unless that starts in the player.
+		const own = cassette(title, card);
+		if (card.inPlayer) waiting = own;
+		else {
+			held.holds = own;
+			own.traverse((o) => (o.userData.press = pressed));
+			slot.add(own);
+		}
 
 		const works: Works = {
 			start: () => {},
@@ -854,7 +875,8 @@ function tape(index: number, title: string, card: Card) {
 }
 
 // Their cards: Sigil Bleed's A Perelithian Liaison, on a green cassette, which lies on top, and
-// Kiki's Yule Swoon, on a pink one, under it. The stickers on the cassettes are as they were.
+// Kiki's Yule Swoon, on a pink one, under it. The stickers on the cassettes are as they were. The
+// green one starts in the player.
 const CARDS: Card[] = [
 	{
 		ground: '#232326',
@@ -865,6 +887,7 @@ const CARDS: Card[] = [
 		spine: sigilSpine,
 		name: 'Sigil Bleed - A Perelithian Liaison',
 		card: { ground: '#000000', ink: '#3fd13f', inside: '#0b0b0b' },
+		inPlayer: true,
 		tracks: [
 			{ title: 'The Approach of the Stagean Adept', audio: sigil1 },
 			{ title: 'The Snake of Cups', audio: sigil2 },

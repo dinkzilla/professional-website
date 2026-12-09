@@ -297,6 +297,22 @@ export function inserted() {
 	light();
 }
 
+/**
+ * A cassette that carries this album is in the player as the scene is built, and the door is shut
+ * on it: this one of its tracks is cued, and it is paused, for the play key to start. Its sound is
+ * not fetched until the scene is on a page (see start).
+ */
+export function loaded(tracks: Recording[], index: number) {
+	feed = undefined;
+	album = tracks;
+	seated = true;
+	playing = false;
+	list = tracks;
+	at = index;
+	show(list[at].title);
+	light();
+}
+
 /** The cassette is on its way out, or there is none. */
 export function ejected() {
 	seated = false;
@@ -337,6 +353,9 @@ export function pressed(key: Key) {
 export function start(ask: (showing?: Object3D) => boolean) {
 	redraw = ask;
 	for (const url of feeds.keys()) refresh(url);
+	// The cassette that was in the player as the scene was built has what is cued on it fetched
+	// now, ahead of the play key. Once it has been, it is left where it was paused.
+	if (seated && list.length && !sound?.getAttribute('src')) player().src = list[at].audio;
 	running();
 }
 
