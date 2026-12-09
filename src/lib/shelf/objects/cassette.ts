@@ -29,7 +29,7 @@ import {
 } from '../parts.ts';
 import { RACK_DEPTH, BOARD, STANDOFF, LEGS, AMP_JACK } from '../rack.ts';
 import type { Placement, Works } from '../types.ts';
-import { pressed, readout, shownOn, type Key } from './playback.ts';
+import { backlights, pressed, readout, shownOn, type Key } from './playback.ts';
 import { CASSETTE, HUB, HUB_HOLE, deckWorks, eject as ejectTape, takesTapes } from './tapes.ts';
 
 // The player's face is black. A key's cap is the amber of the room's other accents: plastic with
@@ -123,14 +123,13 @@ function cassettePlayer() {
 	works.add(round(0.0035, room, silver, 0.052, WINDOW.y + 0.02, PLATE));
 	works.add(round(0.015, room * 0.9, rubber, 0.074, WINDOW.y + 0.012, PLATE));
 	// To the right of the door, two rows of the same height, which together are as tall as the
-	// door and level with it. Below, the four transport keys (back, play, pause and next) and
-	// then the output socket. Above, the eject key over the back key, and beside it one display,
-	// which runs on to the right until it is over the socket. Everything is the same distance
-	// from its neighbours, across and up, and the socket's far edge is as far from its end of the
-	// panel as the door is from the other. Each key has its sign standing out of its face. The
-	// keys work where they are, and go in when they are pressed: the transport keys as playback.ts
-	// has it, and the eject key puts the cassette back in a case (see tapes.ts). The display shows
-	// what is playing.
+	// door and level with it. Below, the four keys (eject, back, play-or-pause and next) and then
+	// the output socket. Above, one display, which runs from over the first key to over the
+	// socket. Everything is the same distance from its neighbours, across and up, and the
+	// socket's far edge is as far from its end of the panel as the door is from the other. Each
+	// key has its sign standing out of its face. The keys work where they are, and go in when they
+	// are pressed: the transport keys as playback.ts has it, and the eject key puts the cassette
+	// back in a case (see tapes.ts). The display shows what is playing.
 	const GAP = 0.03;
 	const ROW = { h: 0.09, low: DOOR.y, high: DOOR.y + 0.09 + GAP };
 	const SOCKET = { r: 0.034, x: 0.47 * k - 0.034 };
@@ -151,8 +150,7 @@ function cassettePlayer() {
 	const next = [arrow(-0.3 * s), bar(0.8 * s)];
 	const signs = [
 		next.map((part) => part.map(([x, y]) => [-x, y])), // back: next, the other way round
-		[arrow(0)],
-		[bar(-0.5 * s), bar(0.5 * s)],
+		[arrow(-0.675 * s), bar(0.525 * s), bar(1.225 * s)], // play and pause, side by side
 		next
 	];
 	const eject = [
@@ -174,7 +172,8 @@ function cassettePlayer() {
 	const CAP = { inset: 0.006, proud: KEY.d, round: 0.009, frame: 0.004, travel: 0.017 };
 	const PRESS = { in: 0.05, held: 0.12, out: 0.22 };
 	const sprung: { cap: Group; since: number }[] = [];
-	const key = (sign: number[][][], x: number, y: number, does: () => void) => {
+	// The play and eject keys' signs are clear, with a light behind each (see playback.ts): `lit`.
+	const key = (sign: number[][][], x: number, y: number, does: () => void, lit = dark) => {
 		const well = box(KEY.w, KEY.h, CAP.frame, surround, x, y, CAP.frame / 2);
 		g.add(well);
 		const cap = new Group();
@@ -184,7 +183,7 @@ function cassettePlayer() {
 		cap.add(mesh(body, keycap, x, y + KEY.h / 2, CAP.proud - deep / 2));
 		for (const part of sign) {
 			const outline = new Shape(part.map(([px, py]) => new Vector2(px, py)));
-			const raised = mesh(new ExtrudeGeometry(outline, { depth: 0.002, bevelEnabled: false }), dark, x, y + KEY.h / 2, CAP.proud);
+			const raised = mesh(new ExtrudeGeometry(outline, { depth: 0.002, bevelEnabled: false }), lit, x, y + KEY.h / 2, CAP.proud);
 			raised.castShadow = false;
 			cap.add(raised);
 		}
@@ -198,9 +197,10 @@ function cassettePlayer() {
 		for (const part of [well, ...cap.children]) part.userData.control = { tap, small: true };
 	};
 	const column = (i: number) => from + KEY.w / 2 + i * (KEY.w + GAP);
-	const does: Key[] = ['back', 'play', 'pause', 'next'];
-	signs.forEach((sign, i) => key(sign, column(i), ROW.low, () => pressed(does[i])));
-	key(eject, column(0), ROW.high, ejectTape);
+	const does: Key[] = ['back', 'play', 'next'];
+	const lamps = backlights(dark);
+	key(eject, column(0), ROW.low, ejectTape, lamps.eject);
+	signs.forEach((sign, i) => key(sign, column(i + 1), ROW.low, () => pressed(does[i]), does[i] === 'play' ? lamps.play : undefined));
 	g.userData.works = {
 		...deckWorks,
 		screen: true,
@@ -220,7 +220,7 @@ function cassettePlayer() {
 			return moving || springing;
 		}
 	} satisfies Works;
-	const left = column(1) - KEY.w / 2; // the display's edges
+	const left = from; // the display's edges
 	const right = SOCKET.x + SOCKET.r;
 	const rim = 0.015; // of dark round its glass
 	g.add(box(right - left, ROW.h, 0.006, dark, (left + right) / 2, ROW.high, 0));

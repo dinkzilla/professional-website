@@ -5,7 +5,10 @@
 // plays the newest episode first. The display shows the name of the one that is cued, running
 // across it from right to left, over and over. The back and next keys go from one episode to
 // another, round the ends of the list, except that the back key takes one that has been started
-// to its beginning, and the play and pause keys do as they say. When one
+// to its beginning, and the play key plays, or pauses what is playing. The play key is lit from
+// behind, through its sign, which is clear: blue while it plays, red while it is paused, and dark
+// without a cassette that has something on it. The eject key is lit blue the same way while there
+// is a cassette in. When one
 // ends, the one after it (the next oldest) plays, and the oldest is the end of the tape.
 //
 // Or it may carry an album: its tracks, in their order. The player plays them as it plays
@@ -14,7 +17,7 @@
 // The player (see cassette.ts) is told here what its keys do, and the cassettes' moves (see
 // tapes.ts) say here when one has gone in or come out.
 
-import { MeshBasicMaterial, type Object3D } from 'three';
+import { Color, MeshBasicMaterial, MeshStandardMaterial, type Object3D } from 'three';
 import { glyph } from '#lib/video-module/oled.ts';
 import { printed } from '../parts.ts';
 
@@ -24,7 +27,7 @@ export interface Recording {
 	audio: string;
 }
 
-export type Key = 'back' | 'play' | 'pause' | 'next';
+export type Key = 'back' | 'play' | 'next';
 
 // The display is a grid of dots, this many down. A character is five dots across and eight
 // down (the last of them for what hangs below the line), and they are set a dot apart.
@@ -173,6 +176,36 @@ export function shownOn(part: Object3D) {
 	face = part;
 }
 
+// --- The keys' lights ---------------------------------------------------------------------------
+
+const BLUE = new Color(0x2a6cff);
+const RED = new Color(0xff2211);
+let lamps: { play: MeshStandardMaterial; eject: MeshStandardMaterial } | undefined;
+let dimmed = 0; // the share the room's lights are down by
+
+/**
+ * What the play and eject keys' signs are made of: this, the other keys' signs, when the light
+ * behind one is off, and glowing with it when it is on. The last player built has the lights.
+ */
+export function backlights(sign: MeshStandardMaterial) {
+	lamps = { play: sign.clone(), eject: sign.clone() };
+	light();
+	return lamps;
+}
+
+/** Light the keys for what the player is doing now, and have the scene drawn again to show them. */
+function light() {
+	if (!lamps) return;
+	const { play, eject } = lamps;
+	if (seated && list.length) play.emissive.copy(sound?.paused === false ? BLUE : RED);
+	else play.emissive.setScalar(0);
+	// The eject key is lit while there is a cassette in, whether or not there is anything on it.
+	if (seated) eject.emissive.copy(BLUE);
+	else eject.emissive.setScalar(0);
+	play.emissiveIntensity = eject.emissiveIntensity = 1 - dimmed;
+	redraw?.();
+}
+
 // --- The sound ----------------------------------------------------------------------------------
 
 let sound: HTMLAudioElement | undefined;
@@ -202,6 +235,9 @@ function player() {
 	});
 	// The cassette's reels turn while it plays (see tapes.ts), and start to as it does.
 	sound.addEventListener('playing', () => redraw?.());
+	// The play key's light goes as the sound does: it starts, or it stops.
+	sound.addEventListener('play', light);
+	sound.addEventListener('pause', light);
 	return sound;
 }
 
@@ -253,10 +289,12 @@ export function coming(url: string | undefined, tracks?: Recording[]) {
 export function inserted() {
 	seated = true;
 	list = carried();
+	light();
 	// Its feed has not come yet: it plays when it does (see refresh).
 	if (!list.length) return;
 	playing = true;
 	cue(0);
+	light();
 }
 
 /** The cassette is on its way out, or there is none. */
@@ -272,18 +310,24 @@ export function ejected() {
 		sound.load();
 	}
 	show('');
+	light();
 }
 
 /** One of the player's keys was pressed. Without a cassette that has something on it, none does anything. */
 export function pressed(key: Key) {
 	if (!seated || !list.length) return;
-	if (key === 'play') play();
-	else if (key === 'pause') {
-		playing = false;
-		sound?.pause();
+	// It pauses what is sounding, or on its way to. What is silent, for a browser that refused to
+	// play it, it plays.
+	if (key === 'play') {
+		if (sound?.paused === false) {
+			playing = false;
+			sound.pause();
+		} else play();
 	} else if (key === 'back' && sound && sound.currentTime > STARTED_S) {
-		// The one that is cued has been started: it goes back to its beginning.
+		// The one that is cued has been started: it goes back to its beginning, and its name starts
+		// across the display again.
 		sound.currentTime = 0;
+		show(list[at].title);
 	} else cue((at + (key === 'next' ? 1 : list.length - 1)) % list.length);
 }
 
@@ -307,4 +351,6 @@ export function stop() {
 /** The room's lights are down by this share, and the display with them. */
 export function dim(share: number) {
 	glow?.color.setScalar(1 - share);
+	dimmed = share;
+	light();
 }
