@@ -326,34 +326,38 @@ export function cell(row: number, column: number, top: number): Box {
 }
 
 // Inside a diagram: how far in from its sides what is drawn keeps, and how far down from its top,
-// which is where its name is, on its bar.
+// which is where its name is, over a dotted line.
 export const INSIDE = { side: 24, top: 72, foot: 20 };
 
 /**
  * One diagram's frame, lighter than the paper and ruled round in ink, with its name across its top
- * on a black bar, as the modes have theirs: what is left inside it for the drawing.
+ * in ink and a dotted line under it across the frame: no bar, so that only the modes have the black bars and the two
+ * are not taken for one kind of thing. What is left inside it is for the drawing.
  */
 export function frame(c: Context, box: Box, name: string): Box {
-	const bar = 56;
 	c.fillStyle = CARD;
-	round(c, box.x, box.y, box.w, box.h, 16);
+	round(c, box.x, box.y, box.w, box.h, 28);
 	c.fill();
-	// The bar, as far down the frame as it goes and no further out than its rounded corners.
-	c.save();
-	round(c, box.x, box.y, box.w, box.h, 16);
-	c.clip();
-	c.fillStyle = INK;
-	c.fillRect(box.x, box.y, box.w, bar);
-	c.restore();
 	c.strokeStyle = INK;
 	c.lineWidth = 3;
 	c.setLineDash([]);
-	round(c, box.x + 1.5, box.y + 1.5, box.w - 3, box.h - 3, 14.5);
+	round(c, box.x + 1.5, box.y + 1.5, box.w - 3, box.h - 3, 26.5);
 	c.stroke();
 	const said = name.toUpperCase();
 	const size = fitted(c, said, (px) => sans(px, 800), box.w - 2 * INSIDE.side, 34, 30);
 	type(c, sans(size, 800), 0, 'center');
-	set(c, said, box.x + box.w / 2, box.y + 40, PAPER);
+	set(c, said, box.x + box.w / 2, box.y + 44, INK);
+	// The dotted line across the whole frame, from one side of it to the other.
+	c.strokeStyle = INK;
+	c.lineWidth = 4;
+	c.lineCap = 'round';
+	c.setLineDash([0, 11]);
+	c.beginPath();
+	c.moveTo(box.x + 10, box.y + 58);
+	c.lineTo(box.x + box.w - 10, box.y + 58);
+	c.stroke();
+	c.setLineDash([]);
+	c.lineCap = 'butt';
 	c.textAlign = 'left';
 	return {
 		x: box.x + INSIDE.side,

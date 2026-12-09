@@ -280,23 +280,24 @@ export function printExplainer(copy: Copy = COPY): { canvas: HTMLCanvasElement; 
 
 	// The two modes, side by side: each under a black head, which starts with what the mode is
 	// known by. Under it are three parts, each starting a line of its own: what it is for, heavier,
-	// then what is changed in it, and when it saves, heavier again. A part is broken where the box
-	// ends, and the boxes are both as tall as the one that says more. The diagrams start under them.
+	// then what is changed in it, indented under the first and a little smaller, and when it saves,
+	// heavier again. A part is broken where the box ends, and the boxes are both as tall as the one that says more. The diagrams start under them.
 	let below: number;
 	{
 		const top = 300;
 		const gap = 24;
 		const [head, pad] = [56, 20];
 		const [first, step, apart, foot] = [52, 43, 8, 22]; // from the head to the first baseline, between lines, between parts, and under the last
+		const indent = 32; // how far in what is changed in a mode starts
 		const each = (WIDE - gap) / 2;
 		// The sticker's middle, and how far its burst reaches across and up from it.
 		const stuck = { x: 1008, y: 272, tilt: -0.12, base: [-16, 13, 47], sizes: [30, 30, 38], ...BURST };
 		const parts = copy.modes.map((mode) =>
 			[
-				{ text: mode.lead, weight: 800, ink: INK },
-				{ text: mode.text, weight: 500, ink: SOFT },
-				{ text: mode.saves, weight: 700, ink: INK }
-			].map((part) => ({ ...part, lines: broken(c, part.text, sans(34, part.weight), each - 2 * pad) }))
+				{ text: mode.lead, weight: 800, ink: INK, in: 0, size: 34 },
+				{ text: mode.text, weight: 500, ink: SOFT, in: indent, size: 31 },
+				{ text: mode.saves, weight: 700, ink: INK, in: 0, size: 34 }
+			].map((part) => ({ ...part, lines: broken(c, part.text, sans(part.size, part.weight), each - 2 * pad - part.in) }))
 		);
 		const lines = Math.max(...parts.map((said) => said.reduce((sum, part) => sum + part.lines.length, 0)));
 		const tall = head + first + (lines - 1) * step + 2 * apart + foot;
@@ -312,16 +313,18 @@ export function printExplainer(copy: Copy = COPY): { canvas: HTMLCanvasElement; 
 
 			let y = top + head + first;
 			parts[nth].forEach((part) => {
-				type(c, sans(34, part.weight));
+				type(c, sans(part.size, part.weight));
 				for (const line of part.lines) {
-					set(c, line, x + pad, y, part.ink);
+					set(c, line, x + pad + part.in, y, part.ink);
 					y += step;
 				}
 				y += apart;
 			});
+			// Ruled round heavier than the diagrams are, as another thing set apart from them.
+			const rule = 6;
 			c.strokeStyle = INK;
-			c.lineWidth = 3;
-			c.strokeRect(x + 1.5, top + 1.5, each - 3, tall - 3);
+			c.lineWidth = rule;
+			c.strokeRect(x + rule / 2, top + rule / 2, each - rule, tall - rule);
 		});
 		// The one thing to take away, on a sticker over the corner of the mode it is about: half on
 		// that box and half on the paper over it, in the end of the head that is left bare.
@@ -341,7 +344,7 @@ export function printExplainer(copy: Copy = COPY): { canvas: HTMLCanvasElement; 
 
 	// What the red is, on a sticker of its own, the same as the other, with its first word largest:
 	// stuck on afterwards on the left, over the gap between the two rows of diagrams, the foot of
-	// the one over it and the end of the bar of the one under it, and out over the margin. It goes
+	// the one over it and the start of the name of the one under it, and out over the margin. It goes
 	// on last, over everything.
 	const gap = cell(1, 0, below).y - GRID.gap / 2;
 	const clickable = { x: 136, y: gap + 14, tilt: -0.12, base: [-12, 20, 50], sizes: [46, 30, 30], ...BURST };
