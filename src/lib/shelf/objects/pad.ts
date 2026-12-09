@@ -30,9 +30,9 @@ import type { Link, Press, Works } from '../types.ts';
 
 /**
  * How many tears it takes to get to the card: one for the front sheet, and one for each of the
- * ten character sheets under it.
+ * four character sheets under it.
  */
-export const TEARS = 11;
+export const TEARS = 5;
 // The pad: upright, of the proportions its sheets are printed at. A sheet is this thick, which is
 // thicker than paper is, so that the stack shows; the card it is backed with is thicker again.
 const PRINT = { W: 1100, H: 1540 };
