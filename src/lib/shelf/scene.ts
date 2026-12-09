@@ -1373,10 +1373,22 @@ async function createShelf() {
 		down = undefined;
 		letGo(event.timeStamp);
 		if (lost || !start || turned || start.caught) return;
-		// A press that moved was not a tap.
+		// A finger that moved was sliding the view (or meant to), not tapping. A mouse does not slide
+		// the view, so a click that wandered on its way up is still a click on what it went down on,
+		// as long as it comes up on that same thing (or hardly moved): taken off it, it is let go of,
+		// as a button is. (On what it went down on, not where it came up: what is under the pointer
+		// leans out, and a short wander can take it off the edge of a small thing.)
+		const mouse = event.pointerType === 'mouse';
 		const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y);
-		if (moved > 10) return;
-		const hit = event.pointerType === 'mouse' ? under(event) : fingered(event);
+		let hit: Intersection | undefined;
+		if (mouse) {
+			hit = under({ clientX: start.x, clientY: start.y });
+			const what = (h: Intersection | undefined) => linkAt(h)?.href ?? controlAt(h) ?? itemAt(h) ?? h?.object;
+			if (moved > 10 && what(under(event)) !== what(hit)) return;
+		} else {
+			if (moved > 10) return;
+			hit = fingered(event);
+		}
 		const control = controlAt(hit);
 		const item = itemAt(hit);
 		// A tap on a link printed on what is held follows it, and leaves the object out.
