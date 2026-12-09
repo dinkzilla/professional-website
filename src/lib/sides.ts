@@ -34,9 +34,13 @@ export function href(side: Side, path: string): string {
 	return side === DEFAULT_SIDE ? path : `/${side}${path}`;
 }
 
-/** The one address search engines should index a page under: on its own side's domain. */
+/**
+ * A page's full address in this deployment, used for its canonical link and og:url. Browsers
+ * share the canonical (Safari's share sheet does), so it stays on the domain the visitor is on:
+ * mdinkel.com/personal/ shares as that, dink.money/ as dink.money/.
+ */
 export function canonical(side: Side, path: string): string {
-	return origins[side] + path;
+	return origins[DEFAULT_SIDE] + href(side, path);
 }
 
 /** Which side a public URL in this deployment belongs to. */

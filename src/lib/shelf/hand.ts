@@ -16,6 +16,9 @@ export type Mark = {
 	// `bow` is how far the arrow's line stands off straight, as a share of its length, and to
 	// which side.
 	arrow?: { from: Point; to: Point; bow: number };
+	// A heart round the word, its middle `at`, `high` from the tops of its lobes to its point, and
+	// leaning by `tilt`.
+	heart?: { at: Point; high: number; tilt: number };
 };
 export const MARKS: Mark[] = [
 	// Crouched low in the middle of the dig, half behind the one bending over. The word is up on
@@ -420,6 +423,20 @@ const HAND: Record<string, { w: number; strokes: Through[][] }> = {
 				[0.21, 1.0]
 			]
 		]
+	},
+	// Across, then down through it, a little below the middle of a capital, as it is written.
+	'+': {
+		w: 0.56,
+		strokes: [
+			[
+				[0.02, 0.56],
+				[0.56, 0.52]
+			],
+			[
+				[0.3, 0.27],
+				[0.27, 0.84]
+			]
+		]
 	}
 };
 // Between one letter and the next, and between one word and the next, in capitals' heights.
@@ -475,7 +492,51 @@ export function handStrokes(marks = MARKS) {
 	let seed = 29;
 	const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 	const strokes: Point[][] = [];
-	for (const { ring, arrow, word } of marks) {
+	for (const { ring, arrow, heart, word } of marks) {
+		if (heart) {
+			// Doodled in the same hand as the letters, in two strokes: each from the dip at the top,
+			// up round a lobe in a quick bump, and down an almost straight side to the point. The
+			// halves are not each other's mirror: the left lobe is the narrower, the
+			// strokes cross where they start, at the dip, and at the point the second runs on past
+			// the first. The whole leans a little. In a square as high as the heart, from the
+			// tops of its lobes (0) to its point (1).
+			const { at, high, tilt } = heart;
+			const halves: Through[][] = [
+				[
+					[0.52, 0.28],
+					[0.44, 0.1],
+					[0.29, 0.01],
+					[0.12, 0.04],
+					[0.02, 0.2],
+					[0.04, 0.42],
+					[0.22, 0.7],
+					[0.53, 1.0, SHARP]
+				],
+				[
+					[0.49, 0.25],
+					[0.6, 0.07],
+					[0.78, -0.01],
+					[0.97, 0.05],
+					[1.06, 0.25],
+					[1.0, 0.5],
+					[0.78, 0.77],
+					[0.5, 1.05]
+				]
+			];
+			for (const half of halves) {
+				strokes.push(
+					penPath(
+						half.map(([hx, hy, sharp]): Through => {
+							const lx = (hx - 0.53 + (random() - 0.5) * 0.04 + 0.06 * (hy - 0.5)) * high;
+							const ly = (hy - 0.5 + (random() - 0.5) * 0.04) * high;
+							const x = at[0] + lx * Math.cos(tilt) - ly * Math.sin(tilt);
+							const y = at[1] + lx * Math.sin(tilt) + ly * Math.cos(tilt);
+							return sharp ? [x, y, sharp] : [x, y];
+						})
+					)
+				);
+			}
+		}
 		if (ring) {
 			// Round a little more than once, leaning, and wider as it goes: the end of it misses
 			// the start.

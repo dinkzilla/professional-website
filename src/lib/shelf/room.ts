@@ -50,11 +50,13 @@ import { AMP, AMP_JACK, braided, HOOK, PINBOARD } from './items.ts';
 import { deepBreath } from './pace.ts';
 import { powerStrip } from './wiring.ts';
 import { dominic } from './objects/dominic.ts';
+import { MARKER_LENGTH, sharpie } from './objects/sharpie.ts';
 import { buildRod } from './rod.ts';
 import { buildCoatRack } from './coatrack.ts';
 import { buildRope } from './rope.ts';
 import type { Works } from './types.ts';
 import { buildHarness } from './harness.ts';
+import { boardHeart } from './heart.ts';
 
 /**
  * Whether the lamp casts shadows (see scene.ts). With it on, everything lit in the room casts and
@@ -231,6 +233,8 @@ export async function buildRoom(rackHeight: number) {
 	board.receiveShadow = true;
 	for (const x of [PINBOARD.left, PINBOARD.right]) box(0.05, boardH + 0.05, 0.05, trim, x, boardY, 0.025);
 	for (const y of [PINBOARD.bottom, PINBOARD.top]) box(boardW + 0.05, 0.05, 0.05, trim, boardX, y + lift, 0.025);
+	// Drawn on the cork, under the fliers: a heart with M+K in it (see heart.ts).
+	group.add(boardHeart(PINBOARD.left, PINBOARD.top + lift, 0.03));
 
 	// The hooks by the door: three pegs with lips, on a rail. The tie hangs on the middle one (the
 	// tie is in tie.ts); the other two are empty.
@@ -686,6 +690,19 @@ export async function buildRoom(rackHeight: number) {
 	jack.rotation.x = Math.PI / 2;
 	add(jack, AMP_JACK.x, AMP_JACK.y, front + 0.012);
 	box(0.4, 0.03, 0.06, tolex, AMP.x, AMP.h + 0.015, AMP.gap + AMP.d / 2); // the handle
+
+	// Lying on top of it, to the right of the handle, the red marker that everything on the shelf
+	// is written on with (see hand.ts), its cap on, as if just set down there: pointing back toward
+	// the wall at a slant, with its grey back end over the front edge by a little. It rests
+	// on its cap and its barrel, the cap being the thicker.
+	const pen = sharpie();
+	const PEN = { x: AMP.x + 0.34, yaw: -Math.PI / 2 + 0.55, over: 0.03 }; // over: how far its back end is past the edge
+	const half = MARKER_LENGTH / 2;
+	if (pen) {
+		pen.rotation.y = PEN.yaw;
+		pen.position.set(PEN.x, AMP.h, front + PEN.over - half * Math.cos(PEN.yaw + Math.PI / 2));
+		group.add(pen);
+	}
 
 	// --- Outdoors ---------------------------------------------------------------------------
 

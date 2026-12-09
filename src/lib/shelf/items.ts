@@ -7,6 +7,7 @@ import { cassettePlacement } from './objects/cassette.ts';
 import { flierPlacements, loadFliers } from './objects/fliers.ts';
 import { loadGame, mothersheetPlacements } from './objects/mothersheet.ts';
 import { loadDominic } from './objects/dominic.ts';
+import { loadSharpie } from './objects/sharpie.ts';
 import { loadClipping, loadSkull, skullPlacements } from './objects/skull.ts';
 import { loadTapes, tapePlacements } from './objects/tapes.ts';
 import { loadPlate } from './objects/plate.ts';
@@ -30,12 +31,12 @@ export async function loadPrinting() {
 }
 
 /**
- * Fetch the things that are models and not built here from primitives: the skull, and the cat on
- * the floor of the room. This too is to be done before anything is built. One that cannot be had is
- * left as its grey-box stand-in.
+ * Fetch the things that are models and not built here from primitives: the skull, the cat on the
+ * floor of the room, and the marker on the amp. This too is to be done before anything is built.
+ * One that cannot be had is left as its grey-box stand-in, or, the marker, left out.
  */
 export async function loadModels() {
-	await Promise.all([loadSkull(), loadDominic()]);
+	await Promise.all([loadSkull(), loadDominic(), loadSharpie()]);
 }
 
 const placements: Placement[] = [
