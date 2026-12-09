@@ -8,8 +8,10 @@
 
 export type Point = [number, number];
 export type Mark = {
-	// `under` is how many of the word's letters are underlined, from the first.
-	word: { text: string; at: Point; high: number; tilt: number; under?: number };
+	// `under` is how many of the word's letters are underlined, from the first, and `hard` has the
+	// line gone over again and again, as if the pen were jabbed at it. `shake` is how much less
+	// steady the hand is than it usually is: 1, or more.
+	word: { text: string; at: Point; high: number; tilt: number; under?: number; hard?: boolean; shake?: number };
 	ring?: { at: Point; rx: number; ry: number };
 	// `bow` is how far the arrow's line stands off straight, as a share of its length, and to
 	// which side.
@@ -296,6 +298,128 @@ const HAND: Record<string, { w: number; strokes: Through[][] }> = {
 				[0.38, 0.92]
 			]
 		]
+	},
+	u: {
+		w: 0.4,
+		strokes: [
+			[
+				[0.04, 0.46],
+				[0.04, 0.86],
+				[0.16, 1],
+				[0.3, 0.96],
+				[0.37, 0.8]
+			],
+			[
+				[0.37, 0.46],
+				[0.38, 1]
+			]
+		]
+	},
+	d: {
+		w: 0.42,
+		strokes: [
+			[
+				[0.36, 0.56],
+				[0.2, 0.46],
+				[0.04, 0.6],
+				[0.03, 0.86],
+				[0.16, 0.99],
+				[0.36, 0.88]
+			],
+			[
+				[0.39, 0.02],
+				[0.38, 1]
+			]
+		]
+	},
+	o: {
+		w: 0.4,
+		strokes: [
+			[
+				[0.24, 0.46],
+				[0.07, 0.55],
+				[0.02, 0.8],
+				[0.14, 0.99],
+				[0.3, 0.97],
+				[0.39, 0.76],
+				[0.34, 0.52],
+				[0.2, 0.47]
+			]
+		]
+	},
+	D: {
+		w: 0.6,
+		strokes: [
+			[
+				[0.05, 0.02],
+				[0.03, 1]
+			],
+			[
+				[0.02, 0.03],
+				[0.3, 0],
+				[0.53, 0.18],
+				[0.6, 0.5],
+				[0.52, 0.82],
+				[0.28, 0.99],
+				[0.01, 0.97]
+			]
+		]
+	},
+	O: {
+		w: 0.68,
+		strokes: [
+			[
+				[0.42, 0.01],
+				[0.13, 0.12],
+				[0.01, 0.5],
+				[0.12, 0.88],
+				[0.35, 1],
+				[0.58, 0.88],
+				[0.68, 0.5],
+				[0.59, 0.14],
+				[0.37, 0],
+				[0.24, 0.05]
+			]
+		]
+	},
+	R: {
+		w: 0.56,
+		strokes: [
+			[
+				[0.05, 0.02],
+				[0.03, 1]
+			],
+			[
+				[0.03, 0.03],
+				[0.33, 0],
+				[0.5, 0.12],
+				[0.5, 0.34],
+				[0.34, 0.49],
+				[0.05, 0.52, SHARP],
+				[0.28, 0.55],
+				[0.56, 1]
+			]
+		]
+	},
+	'?': {
+		w: 0.42,
+		strokes: [
+			[
+				[0.02, 0.24],
+				[0.09, 0.07],
+				[0.23, 0],
+				[0.37, 0.05],
+				[0.43, 0.19],
+				[0.37, 0.34],
+				[0.23, 0.44],
+				[0.2, 0.57],
+				[0.21, 0.72]
+			],
+			[
+				[0.19, 0.96],
+				[0.21, 1.0]
+			]
+		]
 	}
 };
 // Between one letter and the next, and between one word and the next, in capitals' heights.
@@ -394,6 +518,9 @@ export function handStrokes(marks = MARKS) {
 		// The word, from where its first letter stands: no letter quite on the line, nor quite
 		// the shape of the last one like it.
 		const { text, at, high, tilt } = word;
+		// A shakier hand only draws on the dice where a steady one does not, so that what the
+		// steady hand writes comes out the same as it always has.
+		const shake = word.shake ?? 1;
 		// A point of the word, given in capitals' heights from the foot of its first letter.
 		const put = (x: number, y: number): Point => [
 			at[0] + (x * Math.cos(tilt) - y * Math.sin(tilt)) * high,
@@ -405,12 +532,16 @@ export function handStrokes(marks = MARKS) {
 			if (letter === ' ') along += SPACE;
 			const glyph = HAND[letter];
 			if (!glyph) continue;
-			const drop = (random() - 0.5) * 0.08;
+			const drop = (random() - 0.5) * 0.08 * shake;
+			// A shaky letter is a little larger or smaller than the last, and leans its own way.
+			const grow = shake > 1 ? 1 + (random() - 0.5) * 0.14 * (shake - 1) : 1;
+			const lean = shake > 1 ? (random() - 0.5) * 0.12 * (shake - 1) : 0;
 			for (const stroke of glyph.strokes) {
 				strokes.push(
 					penPath(
 						stroke.map(([gx, gy, sharp]): Through => {
-							const [x, y] = put(along + gx + (random() - 0.5) * 0.05, gy - 1 + drop + (random() - 0.5) * 0.05);
+							const [lx, ly] = [gx * grow - (1 - gy) * grow * lean, (gy - 1) * grow];
+							const [x, y] = put(along + lx + (random() - 0.5) * 0.05 * shake, ly + drop + (random() - 0.5) * 0.05 * shake);
 							return sharp ? [x, y, sharp] : [x, y];
 						})
 					)
@@ -420,7 +551,43 @@ export function handStrokes(marks = MARKS) {
 			// Under the last of the letters that are underlined, and well clear of them, the line:
 			// there, back and there again without the pen being lifted, and far enough apart to
 			// tell one from the next.
-			if (--under === 0) {
+			if (--under === 0 && word.hard) {
+				// Hard: back and forth across it five times without the pen being lifted, none of
+				// it straight or level: each pass bows and wavers, and drops by its own amount, and
+				// no two are the same length: one turns back halfway, another runs well past the
+				// end, and they come back to anywhere from well short of the start to past it. Then
+				// it is gone over once more, a stroke of its own across the lot.
+				const end = along - GAP;
+				const line: Point[] = [[-0.12 + (random() - 0.5) * 0.2, 0.22]];
+				let y = 0.22;
+				for (let pass = 0; pass < 5; pass++) {
+					const [fx, fy] = line[line.length - 1];
+					const right = pass % 2 === 0;
+					// How far each goes is dealt out so that no two are alike: short, long, middling.
+					const far = [0.62, 1.12, 0.84, 0.48, 1.0][pass] + (random() - 0.5) * 0.12;
+					const back = [-0.42, 0.28, -0.12, 0.5, -0.3][pass] + (random() - 0.5) * 0.12;
+					const tx = right ? end * far + 0.1 : back * end;
+					y += 0.17 + random() * 0.12;
+					const ty = y + (random() - 0.5) * 0.22;
+					const bow = (random() - 0.5) * 0.3;
+					for (let n = 1; n <= 6; n++) {
+						const u = n / 6;
+						line.push([
+							fx + (tx - fx) * u + (random() - 0.5) * 0.06,
+							fy + (ty - fy) * u + bow * Math.sin(Math.PI * u) + (random() - 0.5) * 0.06
+						]);
+					}
+				}
+				line.push([end + 0.5 + random() * 0.2, y + 0.35]);
+				strokes.push(line.map(([x, y]) => put(x, y)));
+				strokes.push(
+					[
+						[-0.2, 0.25 + random() * 0.15],
+						[end * 0.5, 0.55 + (random() - 0.5) * 0.2],
+						[end + 0.3, 0.75 + random() * 0.2]
+					].map(([x, y]) => put(x, y))
+				);
+			} else if (under === 0) {
 				const end = along - GAP;
 				strokes.push(
 					[

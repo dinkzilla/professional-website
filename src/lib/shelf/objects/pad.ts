@@ -24,6 +24,7 @@ import {
 import manrope from '@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2?url';
 import martian from '@fontsource-variable/martian-mono/files/martian-mono-latin-wght-normal.woff2?url';
 import { catalogue, type Pad } from '../catalogue.ts';
+import { handLength, marker, type Mark } from '../hand.ts';
 import { mesh, printed, smooth } from '../parts.ts';
 import { printExplainer } from './explainer.ts';
 import type { Link, Press, Works } from '../types.ts';
@@ -101,6 +102,18 @@ const RULE = '#a9a8a4'; // the lines to write on
 const RED = '#a3211c';
 const CARD = '#8b806e';
 const STAMP = '#3a3329';
+// What someone has written on the card in the lower right, in the red marker the shelf's other
+// writing is in (see hand.ts), but in a worse state: two lines, the second with its word gone over
+// and over underneath. Each line's right end is this far in from the card's right edge, in its
+// width, and its foot this far up from the card's foot, in its height.
+const SCRAWL = {
+	lines: [
+		{ text: 'he turned into', in: 0.1, up: 0.25, tilt: -0.36 },
+		{ text: 'a DOOR?', in: 0.1, up: 0.15, tilt: -0.4, under: [2, 4] as const }
+	],
+	high: 0.06, // how tall a capital is, in the card's width
+	shake: 1.8
+};
 
 /** Fetch the faces the pad's sheets are set in. Whatever cannot be had is done without. */
 export async function loadPad() {
@@ -529,7 +542,30 @@ function backing(says: Pad) {
 	c.textBaseline = 'alphabetic';
 	c.textAlign = 'left';
 	c.globalAlpha = 1;
+	scrawl(c, w, h);
 	return canvas;
+}
+
+/** The writing on the card (see SCRAWL), on a card `w` by `h`. */
+function scrawl(c: Context, w: number, h: number) {
+	const high = SCRAWL.high * w;
+	const marks: Mark[] = SCRAWL.lines.flatMap(({ text, in: inset, up, tilt, ...line }): Mark[] => {
+		const long = handLength(text) * high;
+		const at: [number, number] = [w * (1 - inset) - long * Math.cos(tilt), h * (1 - up) - long * Math.sin(tilt)];
+		const word = { text, at, high, tilt, shake: SCRAWL.shake };
+		if (!('under' in line)) return [{ word }];
+		// Only some of its letters are underlined, and the hand underlines from a word's first
+		// letter: so those are a word of their own, set on from where the ones before them end.
+		const [from, count] = line.under;
+		const before = text.slice(0, from);
+		const along = (handLength(before) + 0.24) * high; // and the gap after its last letter
+		const later: [number, number] = [at[0] + along * Math.cos(tilt), at[1] + along * Math.sin(tilt)];
+		return [
+			{ word: { ...word, text: before } },
+			{ word: { ...word, text: text.slice(from), at: later, under: count, hard: true } }
+		];
+	});
+	marker(c, high * 0.17, marks);
 }
 
 /**
