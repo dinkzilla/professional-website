@@ -23,6 +23,7 @@ import {
 	DoubleSide,
 	ExtrudeGeometry,
 	Float32BufferAttribute,
+	FrontSide,
 	Group,
 	IcosahedronGeometry,
 	Matrix4,
@@ -643,6 +644,23 @@ export async function buildRoom(rackHeight: number) {
 		beam.shadow.bias = -0.0002;
 		beam.shadow.normalBias = 0.003;
 		beam.shadow.radius = 5;
+		// The back wall is a sheet with no thickness, so where it meets the side wall, and the floor,
+		// what it shades is next to no deeper in the map than it is, and those offsets let the sun
+		// through in a bright sliver along the join. So the wall right of the doorway is given some
+		// thickness behind it, past the corner and up past the sun's patch, for this shadow alone: a
+		// block the sun's map sees from its near side, on a layer the camera, and the lamp's
+		// shadows, which take the camera's, leave out. The light through the doorway passes it by,
+		// since behind the wall it is all to the left of the doorway's right side.
+		const DEEP = 0.4;
+		const block = new Mesh(
+			new BoxGeometry(CORNER + DEEP - (DOOR.right + FRAME), 2 * doorHeight, DEEP),
+			new MeshBasicMaterial({ shadowSide: FrontSide })
+		);
+		block.position.set((DOOR.right + FRAME + CORNER + DEEP) / 2, doorHeight - 0.2, -DEEP / 2);
+		block.castShadow = true;
+		block.layers.set(1);
+		beam.shadow.camera.layers.enable(1);
+		group.add(block);
 	}
 
 	// The amp under the board: a combo, with its controls along the top of its front and the
