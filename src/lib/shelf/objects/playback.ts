@@ -220,7 +220,12 @@ function play() {
 /** Go to this one of the cassette's episodes, playing it if the player was playing. */
 function cue(index: number) {
 	at = index;
-	player().src = list[at].audio;
+	const audio = player();
+	// Already loading it (see coming): setting it again would throw away what has arrived, and
+	// it would start from nothing. Only its place is put back to the beginning.
+	if (audio.src === new URL(list[at].audio, location.href).href && !audio.error) {
+		if (audio.currentTime) audio.currentTime = 0;
+	} else audio.src = list[at].audio;
 	show(list[at].title);
 	if (playing) play();
 }
