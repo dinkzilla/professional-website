@@ -553,7 +553,7 @@ function scrawl(c: Context, w: number, h: number) {
 		const long = handLength(text) * high;
 		const at: [number, number] = [w * (1 - inset) - long * Math.cos(tilt), h * (1 - up) - long * Math.sin(tilt)];
 		const word = { text, at, high, tilt, shake: SCRAWL.shake };
-		if (!('under' in line)) return [{ word }];
+		if (!line.under) return [{ word }];
 		// Only some of its letters are underlined, and the hand underlines from a word's first
 		// letter: so those are a word of their own, set on from where the ones before them end.
 		const [from, count] = line.under;
