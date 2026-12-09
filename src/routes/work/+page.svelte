@@ -618,7 +618,7 @@
 	}
 
 	.personal {
-		margin: clamp(2.5rem, 7vw, 3.75rem) 0 0;
+		margin: 1.875rem 0 0;
 		text-align: right;
 	}
 

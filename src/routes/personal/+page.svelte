@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto, pushState } from '$app/navigation';
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
 	import { catalogue } from '#lib/shelf/catalogue.ts';
 	import { unpaused } from '#lib/shelf/pace.ts';
 	import { replay, watch, type Progress } from '#lib/shelf/progress.ts';
@@ -124,7 +125,10 @@
 				const late = !seen;
 				prepared.attach(stage, {
 					fitHeight: () => probe.clientHeight,
-					onLayout: () => {},
+					// Laid out for a phone just turned: the lines are drawn as it has the room.
+					onLayout: () => {
+						if (aside !== 'no' && aside !== 'on') queueMicrotask(lineUp);
+					},
 					onTap: tap,
 					onLost: () => {
 						// The picture goes back up in front of it, with the ways on.
@@ -191,6 +195,66 @@
 	});
 
 	$effect(() => shelf?.pick(picked?.id ?? null));
+
+	// A phone on its side is too short a window for the room: until it is turned upright again,
+	// the room is shown in lines, as it is while it is being built. The scene goes on under them,
+	// so turning back finds everything as it was. Turned either way, the scene is let turn with the
+	// phone first, and laid out for the window it now has; then the lines are drawn as that window
+	// has the room. Turned on its side, the lines come over the scene and the dark comes in behind
+	// them, the scene's coming the other way round; turned upright, the scene comes up inside them
+	// as it does when the page arrives. (While the room is still being built there is no scene to
+	// go into lines or come out of them: they are just there, or gone.) A tablet on its side, or a
+	// short window on a computer, has room enough for the scene as it is.
+	const SIDEWAYS = '(orientation: landscape) and (max-height: 500px) and (hover: none)';
+	const LAYOUT_WAIT_MS = 500; // how long the lines wait for the scene's new layout, at most
+	const COME_MS = 300; // how long the lines take to come over the scene
+	const DIM_MS = 150; // and the dark behind them, after that
+	const POP_MS = 75; // and the window that says why, once the dark is in
+	// tipping: on its side, the scene still to be laid out for it; dimming: going into lines;
+	// turning: upright, the scene still to be laid out for it; fading: coming out of the lines.
+	let aside: 'no' | 'tipping' | 'dimming' | 'on' | 'turning' | 'fading' = $state('no');
+	// The lines as the scene has the room in this window (none: the drawing made ahead is shown).
+	let framed: Outline | undefined = $state();
+	let turned: ReturnType<typeof setTimeout> | undefined;
+
+	/** The lines as the scene has the room now, and once they are, the scene goes into or out of them. */
+	function lineUp() {
+		if (aside === 'no' || aside === 'on' || !shelf || lost) return;
+		framed = shelf.outline();
+		// Laid out again on the way: drawn again where they are, going on as they were.
+		if (aside === 'dimming' || aside === 'fading') return;
+		clearTimeout(turned);
+		if (aside === 'tipping') {
+			aside = 'dimming';
+			turned = setTimeout(() => (aside = 'on'), COME_MS + DIM_MS + POP_MS);
+		} else {
+			aside = 'fading';
+			turned = setTimeout(() => {
+				aside = 'no';
+				framed = undefined;
+			}, FADE_MS + LINES_MS);
+		}
+	}
+
+	$effect(() => {
+		const query = matchMedia(SIDEWAYS);
+		const change = () => {
+			clearTimeout(turned);
+			const up = shelf && !lost && wall === 'gone';
+			framed = undefined;
+			if (query.matches) aside = up ? 'tipping' : 'on';
+			else if (up && (aside === 'dimming' || aside === 'on')) aside = 'turning';
+			else aside = 'no';
+			// Not normally waited out: the scene is laid out for the new window well before.
+			if (aside === 'tipping' || aside === 'turning') turned = setTimeout(lineUp, LAYOUT_WAIT_MS);
+		};
+		untrack(change);
+		query.addEventListener('change', change);
+		return () => {
+			query.removeEventListener('change', change);
+			clearTimeout(turned);
+		};
+	});
 
 	// A tap on the tie paints the work site over this page with a roller (see #lib/roller.ts).
 	let rolling = false;
@@ -313,6 +377,52 @@
 	</div>
 {/if}
 
+<!-- A phone on its side (see SIDEWAYS, above). -->
+{#if aside !== 'no' && aside !== 'tipping'}
+	{@const lines = framed ? { fit: 'exact', ...framed } : { fit: 'wide', ...plans.wide }}
+	<div
+		class="sideways"
+		class:dimming={aside === 'dimming'}
+		class:upright={aside === 'turning' || aside === 'fading'}
+		class:fading={aside === 'fading'}
+		style:--come="{COME_MS}ms"
+		style:--dim="{DIM_MS}ms"
+		style:--fade="{FADE_MS}ms"
+		style:--pop="{POP_MS}ms"
+		style:--lines="{LINES_MS}ms"
+	>
+		<div class="black"></div>
+		{#each [lines] as drawing (drawing.fit)}
+			<div class="plan {drawing.fit}" aria-hidden="true" style:--ratio={drawing.width / drawing.height}>
+				<svg viewBox="0 0 {drawing.width} {drawing.height}" preserveAspectRatio="none">
+					{#each drawing.shapes as shape (shape.id)}
+						<path d={shape.d} class="built" class:room={shape.on === 'room'} class:rack={shape.on === 'rack'} />
+					{/each}
+				</svg>
+				{#each names(drawing.shapes) as shape (shape.id)}
+					<span
+						class="name built"
+						class:room={shape.on === 'room'}
+						class:rack={shape.on === 'rack'}
+						style:left="max(0.25rem, {(100 * shape.x) / drawing.width}%)"
+						style:top="{(100 * shape.y) / drawing.height}%">{shape.name}</span
+					>
+				{/each}
+			</div>
+		{/each}
+		<div class="turn" role="alert">
+			<p class="bar">orientation.warn</p>
+			<div class="body">
+				<span class="phone" aria-hidden="true"></span>
+				<p>
+					<span class="remark">landscape not supported</span>
+					<span class="going">please rotate phone</span>
+				</p>
+			</div>
+		</div>
+	</div>
+{/if}
+
 <!-- Nothing in the scene is text. What is there to be read is here as well, for a screen reader,
      and so is the way to the rest of it, out of sight until it has the focus. -->
 {#each catalogue as entry}
@@ -402,6 +512,10 @@
 		width: 100%;
 		height: 100lvh;
 		overflow: hidden;
+	}
+
+	.wall,
+	.sideways {
 		/* Neon, on the dark of a night sky over a city: the things in the room are cyan, the rack
 		   is pink and the room itself violet. */
 		--night: #05021a;
@@ -648,6 +762,133 @@
 			text-decoration: underline;
 			text-underline-offset: 0.2em;
 			cursor: pointer;
+		}
+	}
+
+	/* Over everything, the wall included: a phone may be turned while the room is still being
+	   built. Turned upright, it goes as the wall does (see .fading, above). */
+	.sideways {
+		position: fixed;
+		z-index: 3;
+		top: 0;
+		left: 0;
+		width: 100%;
+		height: 100lvh;
+		overflow: hidden;
+	}
+
+	/* A window come up in the middle of what can be seen of the screen: the overlay is the height
+	   of the window with the browser's bars hidden, and they are showing. */
+	.turn {
+		position: absolute;
+		top: 50svh;
+		left: 50%;
+		translate: -50% -50%;
+		background: rgb(5 2 26 / 0.94);
+		border: 1px solid var(--pink);
+		box-shadow:
+			0 0 12px rgb(255 42 109 / 0.6),
+			inset 0 0 12px rgb(255 42 109 / 0.15);
+		font-size: 0.875rem;
+		white-space: nowrap;
+		transition: opacity 150ms;
+
+		.upright & {
+			opacity: 0;
+		}
+
+		& p {
+			margin: 0;
+		}
+
+		& .bar {
+			padding: 0.15em 0.75em;
+			color: var(--night);
+			background: var(--pink);
+			font-size: 0.75rem;
+		}
+
+		& .body {
+			display: flex;
+			align-items: center;
+			gap: 1.25em;
+			padding: 1em 1.5em 1.1em 1.25em;
+		}
+
+		& .body p {
+			display: flex;
+			flex-direction: column;
+			gap: 0.25em;
+		}
+
+		& .remark {
+			color: var(--violet);
+		}
+
+		& .going {
+			color: var(--pink);
+			text-shadow: 0 0 6px var(--pink);
+		}
+
+		& .going::after {
+			content: '▍';
+			color: var(--cyan);
+			animation: blink 1s steps(2, jump-none) infinite;
+		}
+	}
+
+	/* Turned on its side, the scene's coming the other way round: the lines come over it, then the
+	   dark behind them, then the window. Animations, since all of it has only just been put on the
+	   page (see .fading .plan). */
+	.dimming {
+		& .plan {
+			animation: come var(--come) linear both;
+		}
+
+		& .black {
+			animation: come var(--dim) ease-in var(--come) both;
+		}
+
+		& .turn {
+			animation: come var(--pop) linear calc(var(--come) + var(--dim)) both;
+		}
+	}
+
+	@keyframes come {
+		from {
+			opacity: 0;
+		}
+	}
+
+	/* A phone in lines, turned from on its side to upright, over and over. */
+	.phone {
+		flex: none;
+		width: 1.25rem;
+		height: 2.1rem;
+		border: 1.5px solid var(--cyan);
+		border-radius: 0.25rem;
+		box-shadow:
+			0 0 6px var(--cyan),
+			inset 0 0 4px rgb(5 217 232 / 0.4);
+		animation: upright 2.4s ease-in-out infinite;
+	}
+
+	@keyframes upright {
+		0%,
+		25% {
+			rotate: -90deg;
+		}
+
+		60%,
+		100% {
+			rotate: 0deg;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.turn .going::after,
+		.phone {
+			animation: none;
 		}
 	}
 
