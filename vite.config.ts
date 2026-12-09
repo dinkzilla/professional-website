@@ -1,6 +1,39 @@
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type EnvironmentModuleNode, type Plugin } from 'vite';
+
+// The 3D scene on the personal side, which everything it is built from is imported by.
+const SCENE = '/src/lib/shelf/scene.ts';
+
+/**
+ * In the dev server, an edit to anything the scene is built from reloads the page instead of
+ * swapping the module in. Swapped in, it has the scene built again beside the old one, and the
+ * old one's WebGL context, textures and sound are never let go of, so each edit adds to what
+ * the tab holds. A reload lets go of all of it.
+ */
+function reloadScene(): Plugin {
+	const inScene = (start: EnvironmentModuleNode) => {
+		const seen = new Set<EnvironmentModuleNode>();
+		const queue = [start];
+		while (queue.length) {
+			const node = queue.pop()!;
+			if (seen.has(node)) continue;
+			seen.add(node);
+			if (node.file?.endsWith(SCENE)) return true;
+			queue.push(...node.importers);
+		}
+		return false;
+	};
+	return {
+		name: 'reload-scene',
+		apply: 'serve',
+		hotUpdate({ modules }) {
+			if (this.environment.name !== 'client' || !modules.some(inScene)) return;
+			this.environment.hot.send({ type: 'full-reload' });
+			return [];
+		}
+	};
+}
 
 // The site is built twice from the same code: once with the work side at the top level (for
 // mdinkel.com) and once with the personal side there (for dink.money). See src/lib/sides.ts.
@@ -17,6 +50,7 @@ export default defineConfig(({ mode }) => {
 		server: { port: 5173 + offset },
 		preview: { port: 4173 + offset },
 		plugins: [
+			reloadScene(),
 			sveltekit({
 				compilerOptions: {
 					// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
