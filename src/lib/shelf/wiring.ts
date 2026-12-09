@@ -347,7 +347,7 @@ export async function rackWiring(at: {
 	floor: number;
 	top: number;
 	video: number;
-	cassette?: number;
+	cassette: number;
 	tv: { position: Vector3; rotation: Quaternion };
 	plug: Vector3;
 }) {
@@ -388,37 +388,35 @@ export async function rackWiring(at: {
 	// The ribbon: out of the back of the cassette player, up the front face of the rack's back
 	// left post, and off the post in a slow curve up and forward into the back of the video
 	// module. Each end has a connector as wide as the ribbon, and two ties hold it to the post.
-	if (at.cassette !== undefined) {
-		const RIBBON = 0.07;
-		const post = { x: -(side - 0.025), z: STANDOFF + 0.055 + 0.003 }; // the post's middle, and just off its front face
-		const front = STANDOFF + RACK_DEPTH + 0.008; // the fronts of the panels
-		const high = { x: -0.485, y: at.video + 0.2, z: front - CASE.video };
-		const low = { x: -0.485, y: at.cassette + 0.1, z: front - CASE.cassette };
-		group.add(
-			ribbon(
-				[
-					[low.x, low.y, low.z],
-					[low.x - 0.01, low.y + 0.004, low.z - 0.03],
-					[low.x - 0.04, low.y + 0.04, low.z - 0.085],
-					[post.x + 0.01, low.y + 0.12, post.z + 0.02],
-					[post.x, low.y + 0.2, post.z],
-					[post.x, (low.y + high.y) / 2 - 0.1, post.z],
-					[post.x, high.y - 0.3, post.z],
-					[post.x + 0.002, high.y - 0.25, post.z + 0.005],
-					[post.x + 0.012, high.y - 0.195, post.z + 0.04],
-					[post.x + 0.035, high.y - 0.125, post.z + 0.125],
-					[post.x + 0.06, high.y - 0.06, post.z + 0.22],
-					[post.x + 0.08, high.y - 0.018, post.z + 0.295],
-					[high.x, high.y - 0.004, high.z - 0.03],
-					[high.x, high.y, high.z]
-				],
-				RIBBON
-			)
-		);
-		for (const end of [low, high]) group.add(block(RIBBON + 0.024, 0.034, 0.04, rubber, end.x, end.y, end.z - 0.02));
-		for (const y of [high.y - 0.33, (low.y + high.y) / 2 - 0.12]) {
-			group.add(block(RIBBON + 0.006, 0.014, 0.006, rubber, post.x, y, post.z + 0.001));
-		}
+	const RIBBON = 0.07;
+	const post = { x: -(side - 0.025), z: STANDOFF + 0.055 + 0.003 }; // the post's middle, and just off its front face
+	const front = STANDOFF + RACK_DEPTH + 0.008; // the fronts of the panels
+	const high = { x: -0.485, y: at.video + 0.2, z: front - CASE.video };
+	const low = { x: -0.485, y: at.cassette + 0.1, z: front - CASE.cassette };
+	group.add(
+		ribbon(
+			[
+				[low.x, low.y, low.z],
+				[low.x - 0.01, low.y + 0.004, low.z - 0.03],
+				[low.x - 0.04, low.y + 0.04, low.z - 0.085],
+				[post.x + 0.01, low.y + 0.12, post.z + 0.02],
+				[post.x, low.y + 0.2, post.z],
+				[post.x, (low.y + high.y) / 2 - 0.1, post.z],
+				[post.x, high.y - 0.3, post.z],
+				[post.x + 0.002, high.y - 0.25, post.z + 0.005],
+				[post.x + 0.012, high.y - 0.195, post.z + 0.04],
+				[post.x + 0.035, high.y - 0.125, post.z + 0.125],
+				[post.x + 0.06, high.y - 0.06, post.z + 0.22],
+				[post.x + 0.08, high.y - 0.018, post.z + 0.295],
+				[high.x, high.y - 0.004, high.z - 0.03],
+				[high.x, high.y, high.z]
+			],
+			RIBBON
+		)
+	);
+	for (const end of [low, high]) group.add(block(RIBBON + 0.024, 0.034, 0.04, rubber, end.x, end.y, end.z - 0.02));
+	for (const y of [high.y - 0.33, (low.y + high.y) / 2 - 0.12]) {
+		group.add(block(RIBBON + 0.006, 0.014, 0.006, rubber, post.x, y, post.z + 0.001));
 	}
 
 	group.traverse((o) => {

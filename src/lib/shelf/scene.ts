@@ -115,7 +115,7 @@ const MARGIN = 44; // px kept clear above and below the unit
 const RAISE = 32;
 const GUTTER = 28; // px kept clear either side
 const PAGE_EDGE = 6; // px kept clear either side of a page held up to be read
-const FIT_SHELVES = 4; // the unit is sized so this many shelves fit the window's height...
+const SHELVES = 4; // the unit has this many shelves, and is sized so they fit the window's height...
 const MIN_PPU = 150; // ...unless that would make it narrower than this many px per unit
 const OFF_CENTRE = 0.12; // in wide windows the unit sits this share of the width left of centre
 const PANEL_MIN = 280; // px of wall needed right of the unit for the panel to go there
@@ -408,9 +408,7 @@ async function createShelf() {
 		host?.onLost();
 	});
 
-	// The unit is rebuilt whenever the number of shelves changes.
-	let unit = new Group();
-	let shelves = FIT_SHELVES;
+	const unit = new Group();
 
 	const placed: Placed[] = [];
 	step('item.build()', items.length);
@@ -465,7 +463,7 @@ async function createShelf() {
 	// bay of loose things has a sheet-metal tray, bolted to the posts like anything else.
 	const mounted = new Set<number>();
 	for (const item of items) if (item.flush) mounted.add(item.shelf);
-	const thickness = (index: number, count = shelves) =>
+	const thickness = (index: number, count = SHELVES) =>
 		index === 0 || index === count - 1 ? BOARD : mounted.has(index) ? 0 : SHEET;
 	// What is over a bay is never the unit's bottom.
 	const above = (index: number) => thickness(index - 1, Infinity);
@@ -482,13 +480,13 @@ async function createShelf() {
 	}
 	const drop = (count: number) => pitch.slice(0, count).reduce((sum, h) => sum + h, 0);
 	// From y = 0 down to the floor.
-	const unitHeight = (count = shelves) => drop(count) + BOARD + LEGS;
+	const unitHeight = () => drop(SHELVES) + BOARD + LEGS;
 	const shelfY = (index: number) => -drop(index + 1);
 
 	// The walls, the floor the legs stand on, and what is outside (see room.ts).
 	step('buildRoom()');
 	await deepBreath();
-	const room = await buildRoom(unitHeight(FIT_SHELVES));
+	const room = await buildRoom(unitHeight());
 	await deepBreath();
 	scene.add(room.group);
 	made('room');
@@ -500,10 +498,6 @@ async function createShelf() {
 	for (const light of casting) light.shadow.autoUpdate = false;
 
 	async function buildUnit() {
-		scene.remove(unit);
-		unit.traverse((o) => o instanceof Mesh && o.geometry.dispose());
-		unit = new Group();
-
 		const height = unitHeight();
 		const add = (
 			w: number,
@@ -538,7 +532,7 @@ async function createShelf() {
 				add(POST, LEGS, POST, side * postX, shelfY(0) - drilledLength - LEGS / 2, z);
 			}
 		}
-		for (let i = 0; i < shelves; i++) {
+		for (let i = 0; i < SHELVES; i++) {
 			const thick = thickness(i);
 			if (thick === BOARD) add(FULL_WIDTH, BOARD, DEPTH, 0, shelfY(i) - BOARD / 2, DEPTH / 2);
 			else if (thick) {
@@ -628,7 +622,6 @@ async function createShelf() {
 		wash.target.position.set(0, -height * 0.35, 0);
 
 		for (const p of placed) {
-			p.group.visible = p.item.shelf < shelves;
 			if (p.item.shelf === WALL) {
 				// Just off the wall: against the board, or hanging from a hook.
 				p.shelfPosition.set(p.item.x, (p.item.up ?? 0) + (p.item.pinned ? room.lift : 0) - height, WALL_OFF + (p.item.proud ?? 0));
@@ -650,7 +643,7 @@ async function createShelf() {
 			floor: -height,
 			top: shelfY(0),
 			video: shelfY(1),
-			cassette: shelves > 3 ? shelfY(3) : undefined,
+			cassette: shelfY(3),
 			tv: { position: tv.shelfPosition, rotation: tv.shelfRotation },
 			plug: room.tvPlug
 		});
@@ -705,7 +698,7 @@ async function createShelf() {
 		renderer.setSize(width, height, false);
 
 		const widthFit = (width - 2 * GUTTER) / SEEN_WIDTH;
-		const heightFit = (fit - 2 * MARGIN) / unitHeight(FIT_SHELVES);
+		const heightFit = (fit - 2 * MARGIN) / unitHeight();
 		ppu = Math.min(widthFit, Math.max(heightFit, MIN_PPU));
 
 		const unitPx = SEEN_WIDTH * ppu;
@@ -1586,7 +1579,7 @@ async function createShelf() {
 			// The rack, from the floor to its top, and each of its shelves.
 			const half = FULL_WIDTH / 2;
 			const rack = edges(new Box3(new Vector3(-half, -unitHeight(), 0), new Vector3(half, shelfY(0), DEPTH)), unit.matrixWorld);
-			for (let i = 1; i < shelves; i++) {
+			for (let i = 1; i < SHELVES; i++) {
 				const y = shelfY(i);
 				rack.push(...edges(new Box3(new Vector3(-half, y, 0), new Vector3(half, y, DEPTH)), unit.matrixWorld));
 			}
@@ -1602,11 +1595,6 @@ async function createShelf() {
 				shapes.push(shape(part.id, 'room', edges(new Box3().setFromObject(part.object), still)));
 			}
 			return { width, height, shapes: shapes.filter((one) => one.d) };
-		},
-		async setShelves(count: number) {
-			shelves = count;
-			await buildUnit();
-			layout();
 		},
 		/**
 		 * A copy of the canvas as it looks now, laid out exactly over it. A WebGL canvas reads back
