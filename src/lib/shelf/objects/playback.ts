@@ -200,7 +200,14 @@ function player() {
 		if (at < list.length - 1) cue(at + 1);
 		else playing = false;
 	});
+	// The cassette's reels turn while it plays (see tapes.ts), and start to as it does.
+	sound.addEventListener('playing', () => redraw?.());
 	return sound;
+}
+
+/** Whether the cassette in the player is playing just now, and its reels are to be turning. */
+export function turning() {
+	return seated && !!sound && !sound.paused && !sound.ended && sound.readyState > 2;
 }
 
 function play() {

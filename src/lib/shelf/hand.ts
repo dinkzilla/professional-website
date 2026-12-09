@@ -31,17 +31,22 @@ export const MARKS: Mark[] = [
 	}
 ];
 
+// A point the pen goes through. The pen goes round through each point of a stroke, unless the
+// point is marked SHARP, where it turns on the spot.
+const SHARP = 1;
+type Through = [number, number] | [number, number, typeof SHARP];
+
 // The letters those words are written in, each as the strokes of a pen: in a square as high as a
 // capital, from its top (0) to the line it stands on (1), and `w` of that wide.
-const HAND: Record<string, { w: number; strokes: Point[][] }> = {
+const HAND: Record<string, { w: number; strokes: Through[][] }> = {
 	M: {
 		w: 0.9,
 		strokes: [
 			[
 				[0.02, 1],
-				[0.1, 0],
-				[0.45, 0.7],
-				[0.82, 0],
+				[0.1, 0, SHARP],
+				[0.45, 0.7, SHARP],
+				[0.82, 0, SHARP],
 				[0.9, 1]
 			]
 		]
@@ -51,8 +56,8 @@ const HAND: Record<string, { w: number; strokes: Point[][] }> = {
 		strokes: [
 			[
 				[0.58, 0.02],
-				[0.04, 0],
-				[0, 1],
+				[0.04, 0, SHARP],
+				[0, 1, SHARP],
 				[0.6, 0.98]
 			],
 			[
@@ -68,8 +73,8 @@ const HAND: Record<string, { w: number; strokes: Point[][] }> = {
 		strokes: [
 			[
 				[0, -0.08],
-				[0.28, -0.06],
-				[0.13, 0.7],
+				[0.28, -0.06, SHARP],
+				[0.13, 0.7, SHARP],
 				[0.01, -0.06]
 			],
 			[
@@ -91,7 +96,7 @@ const HAND: Record<string, { w: number; strokes: Point[][] }> = {
 			],
 			[
 				[0.58, 0.02],
-				[0.05, 0.6],
+				[0.05, 0.6, SHARP],
 				[0.62, 1]
 			]
 		]
@@ -118,7 +123,7 @@ const HAND: Record<string, { w: number; strokes: Point[][] }> = {
 			],
 			[
 				[0.4, 0.44],
-				[0.04, 0.74],
+				[0.04, 0.74, SHARP],
 				[0.44, 1]
 			]
 		]
@@ -207,7 +212,7 @@ const HAND: Record<string, { w: number; strokes: Point[][] }> = {
 				[0.04, 0.86],
 				[0.18, 0.98],
 				[0.36, 0.88],
-				[0.38, 0.48],
+				[0.38, 0.48, SHARP],
 				[0.38, 1.3],
 				[0.22, 1.44],
 				[0.04, 1.36]
@@ -224,7 +229,7 @@ const HAND: Record<string, { w: number; strokes: Point[][] }> = {
 				[0.03, 0.86],
 				[0.16, 0.99],
 				[0.34, 0.88],
-				[0.37, 0.47],
+				[0.37, 0.47, SHARP],
 				[0.38, 0.92],
 				[0.44, 1]
 			]
@@ -281,7 +286,7 @@ const HAND: Record<string, { w: number; strokes: Point[][] }> = {
 		strokes: [
 			[
 				[0.04, 0.74],
-				[0.36, 0.7],
+				[0.36, 0.7, SHARP],
 				[0.34, 0.54],
 				[0.2, 0.46],
 				[0.06, 0.56],
@@ -303,6 +308,40 @@ export function handLength(text: string) {
 	for (const letter of text) along += letter === ' ' ? SPACE : HAND[letter] ? HAND[letter].w + GAP : 0;
 	return along - GAP;
 }
+/**
+ * The path of a pen through the points of a stroke: round through each, by a centripetal
+ * Catmull-Rom curve, which keeps close to them and does not loop, except at a SHARP one, where the
+ * curve on each side of it is drawn as if the stroke ended there.
+ */
+function penPath(points: Through[]): Point[] {
+	const STEPS = 12; // between one point and the next
+	const path: Point[] = [[points[0][0], points[0][1]]];
+	for (let i = 0; i < points.length - 1; i++) {
+		const p1 = points[i];
+		const p2 = points[i + 1];
+		// Past the stroke's ends, and past a sharp turn, the curve goes on straight.
+		const p0 = i > 0 && !p1[2] ? points[i - 1] : [2 * p1[0] - p2[0], 2 * p1[1] - p2[1]];
+		const p3 = i < points.length - 2 && !p2[2] ? points[i + 2] : [2 * p2[0] - p1[0], 2 * p2[1] - p1[1]];
+		const span = (a: number[], b: number[]) => Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]) ** 0.5, 1e-6);
+		const t1 = span(p0, p1);
+		const t2 = t1 + span(p1, p2);
+		const t3 = t2 + span(p2, p3);
+		for (let n = 1; n <= STEPS; n++) {
+			const t = t1 + ((t2 - t1) * n) / STEPS;
+			const at = (k: 0 | 1) => {
+				const a1 = ((t1 - t) * p0[k] + t * p1[k]) / t1;
+				const a2 = ((t2 - t) * p1[k] + (t - t1) * p2[k]) / (t2 - t1);
+				const a3 = ((t3 - t) * p2[k] + (t - t2) * p3[k]) / (t3 - t2);
+				const b1 = ((t2 - t) * a1 + t * a2) / t2;
+				const b2 = ((t3 - t) * a2 + (t - t1) * a3) / (t3 - t1);
+				return ((t2 - t) * b1 + (t - t1) * b2) / (t2 - t1);
+			};
+			path.push([at(0), at(1)]);
+		}
+	}
+	return path;
+}
+
 /**
  * The strokes of the pen that draw the MARKS, or whatever others are given, each as the points it
  * goes through, in the units the marks are set in. The hand is not steady, but it is the same hand
@@ -369,8 +408,11 @@ export function handStrokes(marks = MARKS) {
 			const drop = (random() - 0.5) * 0.08;
 			for (const stroke of glyph.strokes) {
 				strokes.push(
-					stroke.map(([gx, gy]) =>
-						put(along + gx + (random() - 0.5) * 0.05, gy - 1 + drop + (random() - 0.5) * 0.05)
+					penPath(
+						stroke.map(([gx, gy, sharp]): Through => {
+							const [x, y] = put(along + gx + (random() - 0.5) * 0.05, gy - 1 + drop + (random() - 0.5) * 0.05);
+							return sharp ? [x, y, sharp] : [x, y];
+						})
 					)
 				);
 			}

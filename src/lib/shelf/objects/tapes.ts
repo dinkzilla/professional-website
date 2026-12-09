@@ -15,6 +15,7 @@
 import {
 	BoxGeometry,
 	CatmullRomCurve3,
+	CircleGeometry,
 	CylinderGeometry,
 	ExtrudeGeometry,
 	Group,
@@ -73,9 +74,9 @@ export const HUB_HOLE = 4 / 63;
 
 /**
  * Print a face's reels, whose hubs are `middle` down it: the window between them, with the tape
- * wound on them showing through it, and each hub through a round hole of its own, white, with the
- * toothed hole in it that the case's spindles and the player's go into. The tape on the first
- * reel is wound fuller than on the second.
+ * wound on them showing through it, and a round hole for each hub. The hubs are not printed: they
+ * turn, and are things of their own (see `hubs`). The tape on the first reel is wound fuller than
+ * on the second.
  */
 function reels(c: CanvasRenderingContext2D, W: number, H: number, middle: number) {
 	const hubs = [0.5 - HUB.x / CASSETTE.long, 0.5 + HUB.x / CASSETTE.long].map((x) => x * W);
@@ -101,26 +102,57 @@ function reels(c: CanvasRenderingContext2D, W: number, H: number, middle: number
 		c.fill();
 	});
 	c.restore();
-	for (const x of hubs) {
-		c.fillStyle = '#e6e1d4';
-		c.beginPath();
-		c.arc(x, middle, H * HUB_RING, 0, 2 * Math.PI);
-		c.fill();
-		c.fillStyle = '#1b1b1d';
-		c.beginPath();
-		c.arc(x, middle, H * HUB_HOLE, 0, 2 * Math.PI);
-		c.fill();
-		// The hub's teeth, standing in from the edge of its hole.
-		c.fillStyle = '#e6e1d4';
-		for (let i = 0; i < 6; i++) {
-			const turn = (i / 6) * 2 * Math.PI;
-			c.save();
-			c.translate(x, middle);
-			c.rotate(turn);
-			c.fillRect(H * HUB_HOLE * 0.6, -H * HUB_HOLE * 0.16, H * HUB_HOLE * 0.45, H * HUB_HOLE * 0.32);
-			c.restore();
-		}
+}
+
+// A hub as it shows through its hole: a white ring round a toothed hole, which the case's spindles
+// and the player's go into. Printed once, and shared by every hub there is.
+let hubFace: MeshStandardMaterial | undefined;
+function hubMaterial() {
+	if (hubFace) return hubFace;
+	const canvas = document.createElement('canvas');
+	const P = (canvas.width = canvas.height = 256);
+	const c = canvas.getContext('2d')!;
+	const r = P / 2;
+	const hole = (r * HUB_HOLE) / HUB_RING;
+	c.translate(r, r);
+	c.fillStyle = '#e6e1d4';
+	c.fillRect(-r, -r, P, P);
+	c.fillStyle = '#1b1b1d';
+	c.beginPath();
+	c.arc(0, 0, hole, 0, 2 * Math.PI);
+	c.fill();
+	// Its teeth, standing in from the edge of its hole.
+	c.fillStyle = '#e6e1d4';
+	for (let i = 0; i < 6; i++) {
+		c.save();
+		c.rotate((i / 6) * 2 * Math.PI);
+		c.fillRect(hole * 0.6, -hole * 0.16, hole * 0.45, hole * 0.32);
+		c.restore();
 	}
+	hubFace = new MeshStandardMaterial({ map: printed(canvas), roughness: 0.5 });
+	return hubFace;
+}
+
+/**
+ * A cassette's two reels, each a hub that shows through both its faces, to be turned about y as
+ * the tape is wound from one to the other. The first, which is wound fuller, is on the left as
+ * its label is read.
+ */
+function hubs() {
+	const r = HUB_RING * CASSETTE.short;
+	const disc = new CircleGeometry(r, 48);
+	const proud = CASSETTE.thick / 2 + 0.0003; // just clear of the face, under the case's lid
+	return [-1, 1].map((side) => {
+		const reel = new Group();
+		reel.position.set(side * HUB.x, 0, HUB.z);
+		for (const face of [1, -1]) {
+			const hub = mesh(disc, hubMaterial(), 0, face * proud, 0);
+			hub.rotation.x = -face * (Math.PI / 2);
+			hub.castShadow = false;
+			reel.add(hub);
+		}
+		return reel;
+	});
 }
 const CARD = 0.0005; // the card's thickness
 const PX = 2400; // of a printed panel, per world unit
@@ -252,6 +284,8 @@ function cassette(title: string, card: Card) {
 	const plastic = new MeshStandardMaterial({ color: card.shell, roughness: 0.45 });
 	const g = new Group();
 	g.add(mesh(new BoxGeometry(CASSETTE.long, CASSETTE.thick, CASSETTE.short), [plastic, plastic, label, underside, plastic, plastic]));
+	g.userData.reels = hubs();
+	g.add(...g.userData.reels);
 	// What the player plays when this is in it.
 	g.userData.feed = card.feed;
 	g.userData.tracks = card.tracks;
@@ -545,20 +579,59 @@ export function takesTapes(door: Group, seat: Vector3) {
 	player.aside = anchor(0.16, CASSETTE.short * 1.7, 0.35);
 }
 
+// While the scene is on a page: has it drawn again.
+let redraw: ((showing?: Object3D) => boolean) | undefined;
+// When the reels of the cassette in the player were last turned on (performance.now()), while
+// they are turning; 0 while they are still.
+let spun = 0;
+// How fast the reels turn as they play, in radians a second, both alike. (A real cassette's
+// fuller reel turns the slower, but the two turning differently looks wrong.) They turn to the
+// left as the label is read, which is about the cassette's y.
+const TURNS = 3;
+
+/**
+ * Turn the reels of the cassette in the player on, while what is on it is playing, and have the
+ * scene drawn again to turn them further. Paused, they stop where they are. They go by the clock,
+ * not by the scene's frames, which come only as often as something asks for one.
+ */
+function spin() {
+	const reels: Object3D[] | undefined = player.holds?.userData.reels;
+	if (!reels || !playback.turning()) {
+		spun = 0;
+		return;
+	}
+	const now = performance.now();
+	// Not seen while out of view, or on its way: it is not made up for.
+	const dt = spun ? Math.min((now - spun) / 1000, 0.1) : 0;
+	spun = now;
+	for (const reel of reels) reel.rotation.y += TURNS * dt;
+	// Drawn again only while they are in view. Scrolled back into it, the scene is drawn, and this
+	// goes on from there.
+	if (redraw && !redraw(reels[0].children[0])) spun = 0;
+}
+
 /**
  * What the player does by itself: it moves the cassettes, and the hinges of whatever they go
- * through, and plays the one that is in it.
+ * through, and plays the one that is in it, turning its reels.
  */
 export const deckWorks: Works = {
-	start: playback.start,
+	start: (ask) => {
+		redraw = ask;
+		spun = 0;
+		playback.start(ask);
+	},
 	// Taken off the page, whatever was moving is where it was going, and nothing is playing.
 	stop: () => {
+		redraw = undefined;
 		tick(Infinity);
 		clock = 0;
 		finished = wanted = fetching = undefined;
 		playback.stop();
 	},
-	tick,
+	tick: (dt) => {
+		spin();
+		return tick(dt);
+	},
 	dim: playback.dim,
 	picks: () => {
 		fetching = wanted ?? fetching;
