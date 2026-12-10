@@ -75,6 +75,7 @@ export const podcast = onRequest({ memory: '256MiB', maxInstances: 1 }, async (_
       versions,
     );
     res.set('Cache-Control', 'public, max-age=300, s-maxage=900');
+    res.set('Access-Control-Allow-Origin', '*');
     res.type('application/rss+xml; charset=utf-8').send(podcastXml(SHOW, episodes));
   } catch (err) {
     console.error('Couldn’t make the podcast feed', err);
