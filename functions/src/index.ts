@@ -1,13 +1,14 @@
 import { initializeApp } from 'firebase-admin/app';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
-import { onRequest } from 'firebase-functions/v2/https';
+import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getDownloadURL, getStorage } from 'firebase-admin/storage';
 import { onObjectFinalized } from 'firebase-functions/v2/storage';
 import { RECORDING, makePeaks, renderPublished } from './jobs.js';
 import { FeedVersion, SHOW, parseAudioPath, pickEpisodes, podcastXml } from './podcast.js';
 import { fullyRated, sitemapXml } from './sitemap.js';
+import { EDITOR_EMAILS, RANGES, statsReport } from './stats.js';
 
 initializeApp();
 
@@ -109,5 +110,24 @@ export const podcastAudio = onRequest({ memory: '256MiB', maxInstances: 3 }, asy
     console.error(`Couldn’t send on ${req.path}`, err);
     res.set('Cache-Control', 'no-store');
     res.status(500).type('text/plain').send('This episode is unavailable right now. Try again soon.');
+  }
+});
+
+/**
+ * The /stats page's numbers, from Google Analytics' daily export to BigQuery. Runs only when that page asks,
+ * and only for a signed-in editor. Asks for { days }, one of RANGES.
+ */
+export const stats = onCall({ memory: '256MiB', maxInstances: 1, timeoutSeconds: 60 }, async (req) => {
+  const token = req.auth?.token;
+  if (!token?.email_verified || !EDITOR_EMAILS.includes(String(token.email ?? '').toLowerCase())) {
+    throw new HttpsError('permission-denied', 'Only Kiki and Matt can see the stats.');
+  }
+  const days = Number((req.data as { days?: unknown } | null)?.days);
+  if (!(RANGES as readonly number[]).includes(days)) throw new HttpsError('invalid-argument', 'Unknown range.');
+  try {
+    return await statsReport(days);
+  } catch (err) {
+    console.error('Couldn’t read the stats', err);
+    throw new HttpsError('unavailable', 'Couldn’t read the stats right now. Try again soon.');
   }
 });

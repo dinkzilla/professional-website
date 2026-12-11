@@ -8,11 +8,12 @@ import { MovieStore } from './movie-store';
 import { PodcastLinks } from './podcast-links';
 import { ReviewStore } from './review-store';
 import { SignIn } from './sign-in';
+import { Stats } from './stats';
 import { ThemeService } from './theme';
 
 @Component({
   selector: 'app-root',
-  imports: [MovieList, MovieDetail, MovieForm, PodcastLinks, SignIn],
+  imports: [MovieList, MovieDetail, MovieForm, PodcastLinks, SignIn, Stats],
   template: `
     <header class="top" [class.sub]="view().name !== 'list'">
       <div class="wrap">
@@ -60,6 +61,8 @@ import { ThemeService } from './theme';
         }
       } @else if (v.name === 'signin') {
         <app-sign-in />
+      } @else if (v.name === 'stats') {
+        <app-stats />
       } @else {
         <app-movie-list />
       }
@@ -75,12 +78,17 @@ import { ThemeService } from './theme';
         </p>
       }
     </main>
-    @if (v.name !== 'edit' || !store.canWrite()) {
+    @if (v.name === 'list' || v.name === 'detail' || (v.name === 'edit' && !store.canWrite())) {
       <footer class="wrap foot">
         @if (v.name === 'detail' || v.name === 'edit') {
           <button type="button" class="back" (click)="store.go({ name: 'list' })"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8H2.5M7.5 3l-5 5 5 5" /></svg>All Movies</button>
         }
-        <a class="credit" href="https://mdinkel.com" target="_blank" rel="noopener">Built by Matt</a>
+        @if (v.name === 'list' && auth.enabled && auth.isEditor()) {
+          <a class="stats-link" href="/stats" (click)="$event.preventDefault(); store.go({ name: 'stats' })">Swoon Stats</a>
+        }
+        @if (v.name === 'list') {
+          <a class="credit" href="https://mdinkel.com" target="_blank" rel="noopener">Built by Matt</a>
+        }
       </footer>
     }
   `,
