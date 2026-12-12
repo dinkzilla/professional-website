@@ -308,8 +308,13 @@ export class MovieList {
 
   protected readonly rated = computed(() => {
     const done = ranked(this.visible());
-    // Most recently watched first; movies with no watch dates go last. Ties stay in score order.
-    if (this.sort() === 'date') done.sort((a, b) => (lastWatched(b) || '0').localeCompare(lastWatched(a) || '0'));
+    // Most recent first, by whichever is later: the last watch or the newest published episode. Movies with
+    // neither go last. Ties stay in score order. Watch dates are yyyy-mm-dd and episode times full ISO, so they compare as strings.
+    if (this.sort() === 'date') {
+      const episodes = this.store.hasAudio();
+      const latest = (m: Movie) => [lastWatched(m), episodes.get(m.id) ?? ''].reduce((x, y) => (y > x ? y : x)) || '0';
+      done.sort((a, b) => latest(b).localeCompare(latest(a)));
+    }
     // A rated movie with no dates was still watched once. Movies watched equally often stay in score order.
     if (this.sort() === 'watches') done.sort((a, b) => Math.max(1, b.watched.length) - Math.max(1, a.watched.length));
     // Newest first; movies with no release date go last. Movies released the same day stay in score order.
