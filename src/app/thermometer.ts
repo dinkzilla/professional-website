@@ -29,8 +29,8 @@ import { fmt } from './criteria';
         </linearGradient>
       </defs>
       <g fill="none" stroke-linecap="round">
-        <line class="cm-body cm-flat" x1="-22" y1="11" [attr.x2]="reach()" y2="11" />
-        <line class="cm-stripe" stroke="url(#cm-fade)" x1="-22" y1="11" [attr.x2]="reach()" y2="11" />
+        <line class="cm-body cm-flat" x1="0" y1="11" [attr.x2]="reach()" y2="11" />
+        <line class="cm-stripe" stroke="url(#cm-fade)" x1="0" y1="11" [attr.x2]="reach()" y2="11" />
         <line class="cm-mark" [attr.x1]="reach()" y1="1" [attr.x2]="reach()" y2="21" />
       </g>
     </svg>

@@ -1972,11 +1972,11 @@ app-thermometer {
   height: 46px;
   overflow: visible;
 }
-/* The hook hangs in a 46px gutter to the left; the scale and its labels start after it, so the labels
-   can sit right under the shaft instead of below the hook. */
+/* The scale and its labels start 24px in, where the shaft leaves the hook. The coldest level's number sits just
+   right of the hook's curve and its words run underneath it, so every column gets the hook's width to share. */
 .cane-scale {
-  left: 46px;
-  width: calc(100% - 46px);
+  left: 24px;
+  width: calc(100% - 24px);
 }
 .cm-edge {
   stroke: #9aa8a2;
@@ -2016,7 +2016,7 @@ app-thermometer {
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   min-height: 46px;
-  margin: 0 0 0 46px;
+  margin: 0 0 0 24px;
   padding: 0;
   list-style: none;
 }
